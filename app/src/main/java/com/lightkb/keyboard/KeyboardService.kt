@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -42,12 +43,25 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onCreateInputView(): View {
         kv = KeyboardView(this, this)
         gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) })
-        settings = SettingsPanel(this, onBack = { kv.rebuild(); showPanel(null) })
+        settings = SettingsPanel(this, onBack = { closeSettings() }, onPreview = { emoji ->
+            // الكيبورد الحقيقي هو المعاينة: حروف أو شبكة إيموجي حسب الشريط اللي تحركه
+            kv.mode = if (emoji) 2 else 0
+            kv.rebuild()
+        })
         clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
         clip.visibility = View.GONE
-        return FrameLayout(this).apply { addView(kv); addView(gif); addView(settings); addView(clip) }
+        val stack = FrameLayout(this).apply {
+            addView(kv, FrameLayout.LayoutParams(MATCH, WRAP))
+            addView(gif); addView(clip)
+        }
+        // الإعدادات فوق، والكيبورد تحتها يبقى ظاهر ويتغيّر مباشرة
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(settings, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(stack, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
     }
 
     override fun onEvaluateFullscreenMode() = false
@@ -78,17 +92,32 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onGif() = showPanel(gif)
-    override fun onSettings() = showPanel(settings, dp(300))
+    override fun onSettings() = openSettings()
     override fun onClipboard() = showPanel(clip)
 
-    /** يعرض لوحة (GIF / إعدادات / حافظة) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
+    private var modeBeforeSettings = 0
+
+    private fun openSettings() {
+        modeBeforeSettings = kv.mode
+        showPanel(null)
+        settings.visibility = View.VISIBLE
+    }
+
+    /** رجوع للكتابة: يخفي الإعدادات ويرجّع الكيبورد لوضعه السابق بالأحجام الجديدة */
+    private fun closeSettings() {
+        kv.mode = modeBeforeSettings
+        kv.rebuild()
+        showPanel(null)
+    }
+
+    /** يعرض لوحة (GIF / حافظة) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
     private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
         if (p != null && kv.visibility == View.VISIBLE) {
             p.layoutParams = FrameLayout.LayoutParams(MATCH, maxOf(kv.height, minH))
         }
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
-        settings.visibility = if (p === settings) View.VISIBLE else View.GONE
+        settings.visibility = View.GONE
         clip.visibility = if (p === clip) View.VISIBLE else View.GONE
         kv.visibility = if (p == null) View.VISIBLE else View.GONE
         if (p === gif) gif.ensureLoaded()
