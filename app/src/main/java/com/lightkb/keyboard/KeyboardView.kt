@@ -58,6 +58,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val lang get() = Layouts.all[langIdx]
 
     private var pressed: Key? = null
+
+    // الضغط المطوّل: نافذة البدائل تُرسم فوق الحرف
+    private var popupKey: Key? = null
+    private var popupAlts: List<String> = emptyList()
+    private var popupSel = -1
+    private var popupCellW = 0f
+    private val popupRect = RectF()
+    private val longPress = Runnable { startPopup() }
     private var totalH = 0f
     private var lastShift = 0L
 
@@ -85,6 +93,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     fun rebuild() {
+        hd.removeCallbacks(longPress); clearPopup()
         build()
         if (width > 0) layoutKeys(width.toFloat())
         requestLayout()
@@ -98,6 +107,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         when (mode) {
             0 -> {
                 rows += toolbar
+                if (Prefs.numRow(context)) rows += Row("1234567890".map { Key(it.toString()) }, true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
                 val r3 = lang.rows[2].map { Key(it) }
@@ -220,6 +230,68 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
         }
         if (mode == 2) drawGrid(c)
+        if (popupKey != null) drawPopup(c)
+    }
+
+    // ---------- الضغط المطوّل ----------
+    private fun altsFor(k: Key): List<String> {
+        if (k.code != 0 || mode != 0 || !Prefs.longPress(context)) return emptyList()
+        val s = lang.alts[k.label] ?: return emptyList()
+        val up = lang.hasCase && shift > 0
+        return s.map { if (up) it.toString().uppercase() else it.toString() }
+    }
+
+    private fun armLongPress(k: Key?) {
+        hd.removeCallbacks(longPress)
+        if (k != null && altsFor(k).isNotEmpty())
+            hd.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+    }
+
+    private fun startPopup() {
+        val k = pressed ?: return
+        val a = altsFor(k)
+        if (a.isEmpty()) return
+        val unit = context.dp(46) * Prefs.scale(context)
+        popupKey = k; popupAlts = a; popupSel = -1
+        popupCellW = minOf(maxOf(k.r.width(), context.dp(40).toFloat()), width / a.size.toFloat())
+        val w = popupCellW * a.size
+        val left = (k.r.centerX() - w / 2).coerceIn(0f, maxOf(0f, width - w))
+        val top = maxOf(0f, k.r.top - unit - gap)
+        popupRect.set(left, top, left + w, top + unit)
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        invalidate()
+    }
+
+    private fun popupSelect(x: Float, y: Float) {
+        val k = popupKey ?: return
+        val sel = if (k.r.contains(x, y) || y > k.r.bottom) -1
+        else ((x - popupRect.left) / popupCellW).toInt().coerceIn(0, popupAlts.size - 1)
+        if (sel != popupSel) { popupSel = sel; invalidate() }
+    }
+
+    private fun clearPopup() { popupKey = null; popupAlts = emptyList(); popupSel = -1 }
+
+    private fun drawPopup(c: Canvas) {
+        rect.set(popupRect)
+        keyPaint.color = colors.key
+        c.drawRoundRect(rect, radius, radius, keyPaint)
+        keyPaint.style = Paint.Style.STROKE
+        keyPaint.strokeWidth = context.dp(1).toFloat()
+        keyPaint.color = colors.pressed
+        c.drawRoundRect(rect, radius, radius, keyPaint)
+        keyPaint.style = Paint.Style.FILL
+        val fs = Prefs.font(context)
+        textPaint.textSize = minOf(popupRect.height() * 0.45f * fs, popupRect.height() * 0.8f)
+        val fm = textPaint.fontMetrics
+        for ((i, t) in popupAlts.withIndex()) {
+            val l0 = popupRect.left + i * popupCellW
+            if (i == popupSel) {
+                rect.set(l0 + gap, popupRect.top + gap, l0 + popupCellW - gap, popupRect.bottom - gap)
+                keyPaint.color = colors.pressed
+                c.drawRoundRect(rect, radius, radius, keyPaint)
+            }
+            c.drawText(t, l0 + popupCellW / 2, popupRect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+        }
     }
 
     private fun drawGrid(c: Canvas) {
@@ -307,21 +379,32 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     if (it.code == DEL) { l.onDelete(); hd.postDelayed(repeat, 400) }
                 }
+                armLongPress(pressed)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (popupKey != null) { popupSelect(e.x, e.y); return true }
                 val h = hit(e.x, e.y)
-                if (pressed?.code != DEL && h !== pressed) { pressed = h; invalidate() }
+                if (pressed?.code != DEL && h !== pressed) { pressed = h; armLongPress(h); invalidate() }
             }
             MotionEvent.ACTION_UP -> {
-                hd.removeCallbacks(repeat)
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
                 val k = pressed
                 pressed = null
-                if (k != null && k.code != DEL) fire(k)
+                val pk = popupKey
+                if (pk != null) {
+                    val sel = popupSel
+                    if (sel >= 0) {
+                        l.onText(popupAlts[sel])
+                        if (shift == 1) shift = 0
+                    } else fire(pk)   // ما حرّك إصبعه: يكتب الحرف العادي
+                    clearPopup()
+                } else if (k != null && k.code != DEL) fire(k)
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
-                hd.removeCallbacks(repeat); pressed = null; invalidate()
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
+                clearPopup(); pressed = null; invalidate()
             }
         }
         return true
@@ -375,7 +458,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onDetachedFromWindow() {
-        hd.removeCallbacks(repeat)
+        hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
         super.onDetachedFromWindow()
     }
 }

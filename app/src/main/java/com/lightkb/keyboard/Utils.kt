@@ -45,6 +45,12 @@ object Prefs {
         sp(c).edit().putFloat("emoji", v.coerceIn(0.7f, 1.5f)).apply()
     /** كل ما كبّرت الإيموجي يقل عدد الأعمدة (8 بالحجم الطبيعي) */
     fun emojiCols(c: Context) = (8f / emoji(c)).roundToInt().coerceIn(5, 11)
+    /** صف أرقام فوق الحروف (طافي افتراضياً) */
+    fun numRow(c: Context) = sp(c).getBoolean("numrow", false)
+    fun setNumRow(c: Context, v: Boolean) = sp(c).edit().putBoolean("numrow", v).apply()
+    /** الضغط المطوّل على الحرف لإظهار البدائل (شغّال افتراضياً) */
+    fun longPress(c: Context) = sp(c).getBoolean("longpress", true)
+    fun setLongPress(c: Context, v: Boolean) = sp(c).edit().putBoolean("longpress", v).apply()
     fun lang(c: Context) = sp(c).getInt("lang", 0)
     fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
 }
