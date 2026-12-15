@@ -1,0 +1,40 @@
+package com.lightkb.keyboard
+
+import android.content.Context
+import android.content.res.Configuration
+import android.view.ViewGroup
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+fun Context.isNight(): Boolean =
+    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+fun openUrl(u: String): InputStream {
+    val c = URL(u).openConnection() as HttpURLConnection
+    c.connectTimeout = 8000
+    c.readTimeout = 8000
+    return c.inputStream
+}
+
+class Colors(night: Boolean) {
+    val bg = if (night) 0xFF1B1B1F.toInt() else 0xFFE8EAED.toInt()
+    val key = if (night) 0xFF3A3B40.toInt() else 0xFFFFFFFF.toInt()
+    val special = if (night) 0xFF2A2B2F.toInt() else 0xFFCDD1D6.toInt()
+    val pressed = if (night) 0xFF5A5C63.toInt() else 0xFFB0B6BE.toInt()
+    val text = if (night) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+}
+
+object Prefs {
+    private fun sp(c: Context) = c.getSharedPreferences("kb", Context.MODE_PRIVATE)
+    fun scale(c: Context) = sp(c).getFloat("scale", 1f)
+    fun setScale(c: Context, v: Float) =
+        sp(c).edit().putFloat("scale", v.coerceIn(0.7f, 1.5f)).apply()
+    fun lang(c: Context) = sp(c).getInt("lang", 0)
+    fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
+}
