@@ -119,7 +119,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 rows += bottom(10f, Key("ABC", ABC, 1.5f))
             }
             else -> {
-                Emoji.load(context)
+                try { Emoji.load(context) } catch (e: Exception) { }
                 rows += Row(Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
                 rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
