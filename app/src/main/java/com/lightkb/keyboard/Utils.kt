@@ -35,6 +35,9 @@ object Prefs {
     fun scale(c: Context) = sp(c).getFloat("scale", 1f)
     fun setScale(c: Context, v: Float) =
         sp(c).edit().putFloat("scale", v.coerceIn(0.7f, 1.5f)).apply()
+    fun font(c: Context) = sp(c).getFloat("font", 1f)
+    fun setFont(c: Context, v: Float) =
+        sp(c).edit().putFloat("font", v.coerceIn(0.7f, 1.5f)).apply()
     fun lang(c: Context) = sp(c).getInt("lang", 0)
     fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
 }

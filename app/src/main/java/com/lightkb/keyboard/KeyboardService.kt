@@ -19,13 +19,16 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private lateinit var kv: KeyboardView
     private lateinit var gif: GifPanel
+    private lateinit var settings: SettingsPanel
     private val ui = Handler(Looper.getMainLooper())
 
     override fun onCreateInputView(): View {
         kv = KeyboardView(this, this)
-        gif = GifPanel(this, onBack = { showGif(false) }, onPick = { sendGif(it) })
+        gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) })
+        settings = SettingsPanel(this, onBack = { kv.rebuild(); showPanel(null) })
         gif.visibility = View.GONE
-        return FrameLayout(this).apply { addView(kv); addView(gif) }
+        settings.visibility = View.GONE
+        return FrameLayout(this).apply { addView(kv); addView(gif); addView(settings) }
     }
 
     override fun onEvaluateFullscreenMode() = false
@@ -33,7 +36,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!::kv.isInitialized) return
-        showGif(false)
+        showPanel(null)
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) 1 else 0
         val cap = cls == InputType.TYPE_CLASS_TEXT &&
@@ -55,20 +58,20 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
 
-    override fun onGif() = showGif(true)
+    override fun onGif() = showPanel(gif)
 
-    private fun showGif(show: Boolean) {
+    override fun onSettings() = showPanel(settings, dp(300))
+
+    /** يعرض لوحة (GIF أو إعدادات) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
+    private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
-        if (show) {
-            val h = kv.height
-            gif.layoutParams = FrameLayout.LayoutParams(MATCH, if (h > 0) h else dp(260))
-            kv.visibility = View.GONE
-            gif.visibility = View.VISIBLE
-            gif.ensureLoaded()
-        } else {
-            gif.visibility = View.GONE
-            kv.visibility = View.VISIBLE
+        if (p != null && kv.visibility == View.VISIBLE) {
+            p.layoutParams = FrameLayout.LayoutParams(MATCH, maxOf(kv.height, minH))
         }
+        gif.visibility = if (p === gif) View.VISIBLE else View.GONE
+        settings.visibility = if (p === settings) View.VISIBLE else View.GONE
+        kv.visibility = if (p == null) View.VISIBLE else View.GONE
+        if (p === gif) gif.ensureLoaded()
     }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
@@ -89,7 +92,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                         ic, currentInputEditorInfo, info,
                         InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null
                     )
-                    if (ok) showGif(false) else toast("هذا التطبيق ما يدعم GIF")
+                    if (ok) showPanel(null) else toast("هذا التطبيق ما يدعم GIF")
                 }
             } catch (e: Exception) {
                 ui.post { toast("تعذر إرسال الـ GIF") }

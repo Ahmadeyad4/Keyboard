@@ -20,6 +20,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onDelete()
         fun onEnter()
         fun onGif()
+        fun onSettings()
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
@@ -28,7 +29,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     companion object {
         const val SHIFT = -1; const val DEL = -2; const val ENTER = -3; const val SPACE = -4
         const val LANG = -5; const val EMOJI = -6; const val SYM = -7; const val ABC = -8
-        const val GIF = -9; const val BIG = -10; const val SMALL = -11
+        const val GIF = -9; const val SETTINGS = -10
         const val PREV = -12; const val NEXT = -13; const val NOOP = -20
     }
 
@@ -79,7 +80,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun build() {
         rows.clear()
         val max = lang.rows[0].size.toFloat()
-        val toolbar = Row(listOf(Key("GIF", GIF), Key("A−", SMALL), Key("A+", BIG)), true, 0.75f)
+        val toolbar = Row(listOf(Key("GIF", GIF, 3f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
         when (mode) {
             0 -> {
                 rows += toolbar
@@ -158,6 +159,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         c.drawColor(colors.bg)
+        val fs = Prefs.font(context)
         for (row in rows) for (k in row.keys) {
             if (k.label.isEmpty()) continue
             rect.set(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap)
@@ -174,7 +176,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code == 0 && mode == 0 && lang.hasCase && shift > 0 -> k.label.uppercase()
                 else -> k.label
             }
-            textPaint.textSize = rect.height() * if (k.code != 0 && k.label.length > 1) 0.30f else 0.42f
+            val base = if (k.code != 0 && k.label.length > 1) 0.30f else 0.42f
+            textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)
             val fm = textPaint.fontMetrics
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
         }
@@ -255,8 +258,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             ABC -> { mode = 0; rebuild() }
             EMOJI -> { mode = 2; rebuild() }
             GIF -> l.onGif()
-            BIG -> { Prefs.setScale(context, Prefs.scale(context) + 0.1f); rebuild() }
-            SMALL -> { Prefs.setScale(context, Prefs.scale(context) - 0.1f); rebuild() }
+            SETTINGS -> l.onSettings()
             PREV -> changePage(-1)
             NEXT -> changePage(1)
         }
