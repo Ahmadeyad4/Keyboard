@@ -66,6 +66,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var popupCellW = 0f
     private val popupRect = RectF()
     private val longPress = Runnable { startPopup() }
+
+    // السحب على المسافة لتبديل اللغة
+    private var spaceTrack = false
+    private var spaceSwiped = false
+    private var swipeX = 0f
     private var totalH = 0f
     private var lastShift = 0L
 
@@ -133,17 +138,28 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 rows += Row(Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
                 rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
-                    listOf(Key("ABC", ABC, 2f), Key(lang.name, SPACE, 5f), Key("⌫", DEL, 2f)),
+                    listOf(Key("ABC", ABC, 2f), Key(spaceLabel(), SPACE, 5f), Key("⌫", DEL, 2f)),
                     true, 0.8f
                 )
             }
         }
     }
 
+    /** اسم اللغة على المسافة، مع أسهم تدل على إمكانية السحب */
+    private fun spaceLabel() = if (Layouts.all.size > 1) "‹  ${lang.name}  ›" else lang.name
+
+    private fun switchLang(step: Int) {
+        val n = Layouts.all.size
+        langIdx = (langIdx + step + n) % n
+        Prefs.setLang(context, langIdx)
+        shift = 0
+        rebuild()
+    }
+
     private fun bottom(max: Float, first: Key) = Row(
         listOf(
             first, Key("🌐", LANG), Key("😊", EMOJI),
-            Key(lang.name, SPACE, max - 6f),
+            Key(spaceLabel(), SPACE, max - 6f),
             Key("."), Key("⏎", ENTER, 1.5f)
         ), true, 1f
     )
@@ -223,7 +239,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code == 0 && mode == 0 && lang.hasCase && shift > 0 -> k.label.uppercase()
                 else -> k.label
             }
-            val small = k.code != 0 && k.label.length > 1 && k.label[0].code < 0x2000
+            val small = k.code == SPACE || (k.code != 0 && k.label.length > 1 && k.label[0].code < 0x2000)
             val base = if (small) 0.30f else 0.42f
             textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)
             val fm = textPaint.fontMetrics
@@ -269,6 +285,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (sel != popupSel) { popupSel = sel; invalidate() }
     }
 
+    /** علامات التشكيل تُعرض فوق تطويل «ـ» حتى تنرسم بشكل صحيح، والمكتوب فعلياً العلامة فقط */
+    private fun altDisplay(t: String): String {
+        val ch = t.firstOrNull() ?: return t
+        return if (ch.code in 0x064B..0x065F || ch.code == 0x0670) "\u0640$t" else t
+    }
+
     private fun clearPopup() { popupKey = null; popupAlts = emptyList(); popupSel = -1 }
 
     private fun drawPopup(c: Canvas) {
@@ -290,7 +312,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 keyPaint.color = colors.pressed
                 c.drawRoundRect(rect, radius, radius, keyPaint)
             }
-            c.drawText(t, l0 + popupCellW / 2, popupRect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+            c.drawText(altDisplay(t), l0 + popupCellW / 2, popupRect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
         }
     }
 
@@ -380,10 +402,21 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     if (it.code == DEL) { l.onDelete(); hd.postDelayed(repeat, 400) }
                 }
                 armLongPress(pressed)
+                spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (popupKey != null) { popupSelect(e.x, e.y); return true }
+                if (spaceTrack) {
+                    // سحب يمين = اللغة التالية، يسار = السابقة (مرة وحدة لكل سحبة)
+                    if (!spaceSwiped && abs(e.x - swipeX) > context.dp(40)) {
+                        spaceSwiped = true
+                        pressed = null
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        switchLang(if (e.x > swipeX) 1 else -1)
+                    }
+                    return true
+                }
                 val h = hit(e.x, e.y)
                 if (pressed?.code != DEL && h !== pressed) { pressed = h; armLongPress(h); invalidate() }
             }
@@ -391,6 +424,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
                 val k = pressed
                 pressed = null
+                if (spaceTrack) {
+                    val swiped = spaceSwiped
+                    spaceTrack = false; spaceSwiped = false
+                    if (!swiped && k != null) fire(k)   // ضغطة عادية = مسافة
+                    invalidate()
+                    return true
+                }
                 val pk = popupKey
                 if (pk != null) {
                     val sel = popupSel
@@ -404,7 +444,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             MotionEvent.ACTION_CANCEL -> {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
-                clearPopup(); pressed = null; invalidate()
+                clearPopup(); pressed = null
+                spaceTrack = false; spaceSwiped = false
+                invalidate()
             }
         }
         return true
@@ -442,11 +484,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 lastShift = now
                 invalidate()
             }
-            LANG -> {
-                langIdx = (langIdx + 1) % Layouts.all.size
-                Prefs.setLang(context, langIdx)
-                shift = 0; rebuild()
-            }
+            LANG -> switchLang(1)
             SYM -> { mode = 1; rebuild() }
             ABC -> { mode = 0; rebuild() }
             EMOJI -> { mode = 2; rebuild() }
