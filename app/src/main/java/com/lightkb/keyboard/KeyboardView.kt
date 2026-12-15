@@ -9,7 +9,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
+import android.widget.OverScroller
 import kotlin.math.abs
 
 /** كيبورد مرسوم بالكامل على Canvas: بدون XML وبدون View لكل زر = خفيف جداً. */
@@ -30,7 +33,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val SHIFT = -1; const val DEL = -2; const val ENTER = -3; const val SPACE = -4
         const val LANG = -5; const val EMOJI = -6; const val SYM = -7; const val ABC = -8
         const val GIF = -9; const val SETTINGS = -10
-        const val PREV = -12; const val NEXT = -13; const val NOOP = -20
+        const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
     private val colors = Colors(ctx.isNight())
@@ -40,23 +43,33 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         textAlign = Paint.Align.CENTER; color = colors.text
     }
     private val rect = RectF()
+    private val gridRect = RectF()
     private val hd = Handler(Looper.getMainLooper())
     private val gap = ctx.dp(3).toFloat()
     private val radius = ctx.dp(7).toFloat()
     private val padTop = ctx.dp(4).toFloat()
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private val scroller = OverScroller(ctx)
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
-    private var page = 0
     private var langIdx = Prefs.lang(ctx).coerceIn(0, Layouts.all.size - 1)
     private val lang get() = Layouts.all[langIdx]
-    private val pages get() = (Emoji.all.size + 31) / 32
 
     private var pressed: Key? = null
     private var totalH = 0f
-    private var downX = 0f
-    private var swiped = false
     private var lastShift = 0L
+
+    // إيموجي: سكرول عمودي
+    private var scrollY = 0f
+    private var cellW = 1f
+    private var cellH = 1f
+    private var gridDrag = false
+    private var moved = false
+    private var downY = 0f
+    private var lastY = 0f
+    private var pressedCell = -1
+    private var vt: VelocityTracker? = null
 
     private val repeat = object : Runnable {
         override fun run() { l.onDelete(); hd.postDelayed(this, 45) }
@@ -105,21 +118,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 rows += bottom(10f, Key("ABC", ABC, 1.5f))
             }
             else -> {
-                page = page.coerceIn(0, pages - 1)
-                val all = Emoji.all
-                for (r in 0 until 4) {
-                    val ks = ArrayList<Key>()
-                    for (c in 0 until 8) {
-                        val i = page * 32 + r * 8 + c
-                        ks.add(if (i < all.size) Key(all[i]) else Key("", NOOP))
-                    }
-                    rows += Row(ks, true, 1f)
-                }
+                Emoji.load(context)
+                rows += Row(Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
+                rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
-                    listOf(
-                        Key("ABC", ABC, 1.5f), Key("◀", PREV), Key("${page + 1}/$pages", NOOP, 1.5f),
-                        Key("▶", NEXT), Key("⌫", DEL, 1.5f)
-                    ), true, 1f
+                    listOf(Key("ABC", ABC, 2f), Key(lang.name, SPACE, 5f), Key("⌫", DEL, 2f)),
+                    true, 0.8f
                 )
             }
         }
@@ -139,6 +143,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         var y = padTop
         for (row in rows) {
             val h = unit * row.hf
+            if (row.keys.isEmpty()) {
+                gridRect.set(0f, y, w, y + h)
+                y += h
+                continue
+            }
             val sum = row.keys.sumOf { it.weight.toDouble() }.toFloat()
             val uw = if (row.fill) w / sum else w / maxCols
             var x = if (row.fill) 0f else (w - sum * uw) / 2
@@ -149,6 +158,21 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             y += h
         }
         totalH = y + padTop
+        cellW = w / Emoji.COLS
+        cellH = unit
+        scrollY = scrollY.coerceIn(0f, maxScroll())
+    }
+
+    private fun maxScroll(): Float {
+        val totalRows = Emoji.cells.size / Emoji.COLS
+        return maxOf(0f, totalRows * cellH - gridRect.height())
+    }
+
+    private fun curCat(): Int {
+        val y = scrollY + cellH * 0.5f
+        var cur = 0
+        for (i in Emoji.catStart.indices) if (Emoji.catStart[i] * cellH <= y) cur = i
+        return cur
     }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -157,16 +181,26 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         setMeasuredDimension(w, totalH.toInt())
     }
 
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            scrollY = scroller.currY.toFloat().coerceIn(0f, maxScroll())
+            postInvalidateOnAnimation()
+        }
+    }
+
     override fun onDraw(c: Canvas) {
         c.drawColor(colors.bg)
         val fs = Prefs.font(context)
+        val cat = if (mode == 2) curCat() else -1
         for (row in rows) for (k in row.keys) {
             if (k.label.isEmpty()) continue
             rect.set(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap)
             keyPaint.color = when {
                 k === pressed -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
-                k.code != 0 && k.code != SPACE -> colors.special
+                k.code <= CAT && CAT - k.code == cat -> colors.pressed
+                k.code != 0 && k.code != SPACE && k.code > CAT -> colors.special
+                k.code <= CAT -> colors.bg
                 else -> colors.key
             }
             c.drawRoundRect(rect, radius, radius, keyPaint)
@@ -176,23 +210,95 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code == 0 && mode == 0 && lang.hasCase && shift > 0 -> k.label.uppercase()
                 else -> k.label
             }
-            val base = if (k.code != 0 && k.label.length > 1) 0.30f else 0.42f
+            val small = k.code != 0 && k.label.length > 1 && k.label[0].code < 0x2000
+            val base = if (small) 0.30f else 0.42f
             textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)
             val fm = textPaint.fontMetrics
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
         }
+        if (mode == 2) drawGrid(c, fs)
+    }
+
+    private fun drawGrid(c: Canvas, fs: Float) {
+        val cells = Emoji.cells
+        c.save()
+        c.clipRect(gridRect)
+        textPaint.textSize = minOf(cellH * 0.55f * fs, cellW * 0.85f)
+        val fm = textPaint.fontMetrics
+        val first = (scrollY / cellH).toInt()
+        val last = ((scrollY + gridRect.height()) / cellH).toInt()
+        for (r in first..last) for (col in 0 until Emoji.COLS) {
+            val i = r * Emoji.COLS + col
+            if (i >= cells.size) break
+            val e = cells[i] ?: continue
+            val top = gridRect.top + r * cellH - scrollY
+            if (i == pressedCell) {
+                rect.set(col * cellW + gap, top + gap, (col + 1) * cellW - gap, top + cellH - gap)
+                keyPaint.color = colors.pressed
+                c.drawRoundRect(rect, radius, radius, keyPaint)
+            }
+            c.drawText(e, col * cellW + cellW / 2, top + cellH / 2 - (fm.ascent + fm.descent) / 2, textPaint)
+        }
+        c.restore()
     }
 
     private fun hit(x: Float, y: Float): Key? {
         for (row in rows) for (k in row.keys)
-            if (k.code != NOOP && k.label.isNotEmpty() && k.r.contains(x, y)) return k
+            if (k.label.isNotEmpty() && k.r.contains(x, y)) return k
         return null
     }
 
+    private fun cellAt(x: Float, y: Float): Int {
+        val col = (x / cellW).toInt().coerceIn(0, Emoji.COLS - 1)
+        val row = ((y - gridRect.top + scrollY) / cellH).toInt()
+        val i = row * Emoji.COLS + col
+        return if (i in Emoji.cells.indices && Emoji.cells[i] != null) i else -1
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // ---- شبكة الإيموجي: سحب عمودي أو ضغط ----
+        if (mode == 2 && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    gridDrag = true; moved = false
+                    downY = e.y; lastY = e.y
+                    scroller.forceFinished(true)
+                    vt?.recycle(); vt = VelocityTracker.obtain(); vt?.addMovement(e)
+                    pressedCell = cellAt(e.x, e.y)
+                    invalidate()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    vt?.addMovement(e)
+                    if (!moved && abs(e.y - downY) > slop) { moved = true; pressedCell = -1 }
+                    if (moved) {
+                        scrollY = (scrollY + (lastY - e.y)).coerceIn(0f, maxScroll())
+                        lastY = e.y
+                    }
+                    invalidate()
+                }
+                MotionEvent.ACTION_UP -> {
+                    vt?.addMovement(e)
+                    if (!moved) {
+                        val i = cellAt(e.x, e.y)
+                        if (i >= 0) {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            Emoji.cells[i]?.let { l.onText(it) }
+                        }
+                    } else {
+                        vt?.computeCurrentVelocity(1000)
+                        scroller.fling(0, scrollY.toInt(), 0, -(vt?.yVelocity ?: 0f).toInt(), 0, 0, 0, maxScroll().toInt())
+                        postInvalidateOnAnimation()
+                    }
+                    endGridDrag()
+                }
+                MotionEvent.ACTION_CANCEL -> endGridDrag()
+            }
+            return true
+        }
+
+        // ---- الأزرار العادية ----
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; swiped = false
                 pressed = hit(e.x, e.y)
                 pressed?.let {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -201,15 +307,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
-                if (mode == 2 && abs(e.x - downX) > context.dp(70)) {
-                    hd.removeCallbacks(repeat)
-                    pressed = null; swiped = true
-                    changePage(if (e.x > downX) -1 else 1)
-                    downX = e.x
-                } else if (!swiped) {
-                    val h = hit(e.x, e.y)
-                    if (pressed?.code != DEL && h !== pressed) { pressed = h; invalidate() }
-                }
+                val h = hit(e.x, e.y)
+                if (pressed?.code != DEL && h !== pressed) { pressed = h; invalidate() }
             }
             MotionEvent.ACTION_UP -> {
                 hd.removeCallbacks(repeat)
@@ -225,9 +324,17 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         return true
     }
 
-    private fun changePage(d: Int) {
-        page = (page + d + pages) % pages
-        rebuild()
+    private fun endGridDrag() {
+        gridDrag = false; pressedCell = -1
+        vt?.recycle(); vt = null
+        invalidate()
+    }
+
+    private fun jumpTo(cat: Int) {
+        val target = (Emoji.catStart[cat] * cellH).coerceIn(0f, maxScroll())
+        scroller.forceFinished(true)
+        scroller.startScroll(0, scrollY.toInt(), 0, (target - scrollY).toInt(), 250)
+        postInvalidateOnAnimation()
     }
 
     private fun fire(k: Key) {
@@ -259,8 +366,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             EMOJI -> { mode = 2; rebuild() }
             GIF -> l.onGif()
             SETTINGS -> l.onSettings()
-            PREV -> changePage(-1)
-            NEXT -> changePage(1)
+            else -> if (k.code <= CAT) jumpTo(CAT - k.code)
         }
     }
 
