@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// رقم الإصدار = رقم تشغيل GitHub Actions (يزيد تلقائياً مع كل push)
+val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.lightkb.keyboard"
     compileSdk = 34
@@ -11,22 +14,32 @@ android {
         applicationId = "com.lightkb.keyboard"
         minSdk = 25
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-        // مفتاح GIPHY (مجاني) - من متغير بيئة أو gradle.properties
+        versionCode = runNumber
+        versionName = "1.$runNumber"
         val key = System.getenv("GIPHY_KEY") ?: (project.findProperty("GIPHY_KEY") as String?) ?: ""
         buildConfigField("String", "GIPHY_KEY", "\"$key\"")
+        // مستودع GitHub (owner/repo): يجي تلقائياً من Actions
+        val repo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("GITHUB_REPO") as String?) ?: ""
+        buildConfigField("String", "GITHUB_REPO", "\"$repo\"")
     }
 
     buildFeatures { buildConfig = true }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("release.jks")
+            storePassword = "lightkb123"
+            keyAlias = "lightkb"
+            keyPassword = "lightkb123"
+        }
+    }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // توقيع debug حتى ينثبت الـ APK مباشرة. بدله بمفتاحك قبل النشر.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
