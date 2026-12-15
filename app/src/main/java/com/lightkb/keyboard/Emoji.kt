@@ -29,8 +29,12 @@ object Emoji {
         try {
             var g = 0
             for (line in EmojiData.text().lineSequence()) {
-                if (line.startsWith("#")) g = line.substring(1).trim().toInt()
-                else if (line.isNotBlank()) raw[g].add(line.trim())
+                val t = line.trim()
+                if (t.isEmpty()) continue
+                // سطر تصنيف مثل "#8" فقط. أما إيموجي الأزرار "#️⃣" فيبدأ بـ # لكنه مو تصنيف
+                if (t.length in 2..3 && t[0] == '#' && t.substring(1).all { it.isDigit() })
+                    g = t.substring(1).toInt().coerceIn(0, raw.size - 1)
+                else raw[g].add(t)
             }
         } catch (e: Exception) { }
 
