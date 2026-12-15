@@ -17,6 +17,7 @@ fun Context.isNight(): Boolean =
 
 fun openUrl(u: String): InputStream {
     val c = URL(u).openConnection() as HttpURLConnection
+    c.setRequestProperty("User-Agent", "LightKeyboard")
     c.connectTimeout = 8000
     c.readTimeout = 8000
     return c.inputStream
