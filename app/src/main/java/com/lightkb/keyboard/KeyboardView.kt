@@ -24,6 +24,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onEnter()
         fun onGif()
         fun onSettings()
+        fun onClipboard()
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
@@ -32,7 +33,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     companion object {
         const val SHIFT = -1; const val DEL = -2; const val ENTER = -3; const val SPACE = -4
         const val LANG = -5; const val EMOJI = -6; const val SYM = -7; const val ABC = -8
-        const val GIF = -9; const val SETTINGS = -10
+        const val GIF = -9; const val SETTINGS = -10; const val CLIP = -11
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
@@ -93,7 +94,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun build() {
         rows.clear()
         val max = lang.rows[0].size.toFloat()
-        val toolbar = Row(listOf(Key("GIF", GIF, 3f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
+        val toolbar = Row(listOf(Key("GIF", GIF, 2f), Key("📋", CLIP, 1f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
         when (mode) {
             0 -> {
                 rows += toolbar
@@ -366,6 +367,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             EMOJI -> { mode = 2; rebuild() }
             GIF -> l.onGif()
             SETTINGS -> l.onSettings()
+            CLIP -> l.onClipboard()
             else -> if (k.code <= CAT) jumpTo(CAT - k.code)
         }
     }

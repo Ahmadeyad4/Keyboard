@@ -1,7 +1,10 @@
 package com.lightkb.keyboard
 
 import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -20,15 +23,31 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var kv: KeyboardView
     private lateinit var gif: GifPanel
     private lateinit var settings: SettingsPanel
+    private lateinit var clip: ClipPanel
     private val ui = Handler(Looper.getMainLooper())
+
+    private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
+
+    override fun onCreate() {
+        super.onCreate()
+        cm.addPrimaryClipChangedListener(clipListener)
+    }
+
+    override fun onDestroy() {
+        cm.removePrimaryClipChangedListener(clipListener)
+        super.onDestroy()
+    }
 
     override fun onCreateInputView(): View {
         kv = KeyboardView(this, this)
         gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) })
         settings = SettingsPanel(this, onBack = { kv.rebuild(); showPanel(null) })
+        clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
-        return FrameLayout(this).apply { addView(kv); addView(gif); addView(settings) }
+        clip.visibility = View.GONE
+        return FrameLayout(this).apply { addView(kv); addView(gif); addView(settings); addView(clip) }
     }
 
     override fun onEvaluateFullscreenMode() = false
@@ -59,10 +78,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onGif() = showPanel(gif)
-
     override fun onSettings() = showPanel(settings, dp(300))
+    override fun onClipboard() = showPanel(clip)
 
-    /** يعرض لوحة (GIF أو إعدادات) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
+    /** يعرض لوحة (GIF / إعدادات / حافظة) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
     private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
         if (p != null && kv.visibility == View.VISIBLE) {
@@ -70,11 +89,62 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
         settings.visibility = if (p === settings) View.VISIBLE else View.GONE
+        clip.visibility = if (p === clip) View.VISIBLE else View.GONE
         kv.visibility = if (p == null) View.VISIBLE else View.GONE
         if (p === gif) gif.ensureLoaded()
+        if (p === clip) clip.refresh()
     }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    // ---------- الحافظة ----------
+    private fun handleClip() {
+        try {
+            val c = cm.primaryClip ?: return
+            if (c.itemCount == 0) return
+            val desc = c.description
+            // نتجاهل اللي مصنّف حساس (مثل كلمات السر من مدراء كلمات المرور)
+            if (Build.VERSION.SDK_INT >= 26 &&
+                desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return
+            val item = c.getItemAt(0)
+            val uri = item.uri
+            if (uri != null) {
+                if (!desc.hasMimeType("image/*")) return
+                val mime = contentResolver.getType(uri) ?: "image/png"
+                Thread { if (ClipStore.addImage(this, uri, mime)) ui.post { refreshClip() } }.start()
+            } else {
+                val t = item.coerceToText(this)?.toString()
+                if (!t.isNullOrBlank()) { ClipStore.addText(this, t); refreshClip() }
+            }
+        } catch (e: Exception) { }
+    }
+
+    private fun refreshClip() {
+        if (::clip.isInitialized && clip.visibility == View.VISIBLE) clip.refresh()
+    }
+
+    private fun paste(item: ClipItem) {
+        if (item.type == ClipStore.TEXT) {
+            onText(item.data)
+            showPanel(null)
+        } else {
+            try {
+                val f = ClipStore.imageFile(this, item.data)
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                if (commitImage(uri, item.mime)) showPanel(null) else toast("هذا التطبيق ما يدعم لصق الصور")
+            } catch (e: Exception) { toast("تعذر لصق الصورة") }
+        }
+    }
+
+    // ---------- إرسال صور/GIF ----------
+    private fun commitImage(uri: Uri, mime: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        val info = InputContentInfoCompat(uri, ClipDescription("image", arrayOf(mime)), null)
+        return InputConnectionCompat.commitContent(
+            ic, currentInputEditorInfo, info,
+            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null
+        )
+    }
 
     private fun sendGif(url: String) {
         Thread {
@@ -86,13 +156,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 openUrl(url).use { i -> f.outputStream().use { o -> i.copyTo(o) } }
                 val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
                 ui.post {
-                    val ic = currentInputConnection
-                    val info = InputContentInfoCompat(uri, ClipDescription("GIF", arrayOf("image/gif")), null)
-                    val ok = ic != null && InputConnectionCompat.commitContent(
-                        ic, currentInputEditorInfo, info,
-                        InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null
-                    )
-                    if (ok) showPanel(null) else toast("هذا التطبيق ما يدعم GIF")
+                    if (commitImage(uri, "image/gif")) showPanel(null) else toast("هذا التطبيق ما يدعم GIF")
                 }
             } catch (e: Exception) {
                 ui.post { toast("تعذر إرسال الـ GIF") }
