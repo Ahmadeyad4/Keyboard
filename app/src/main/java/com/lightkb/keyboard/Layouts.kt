@@ -10,7 +10,7 @@ object Layouts {
     // لإضافة لغة جديدة: أضف Lang هنا (3 صفوف) وبس.
     val all = listOf(
         Lang("English", listOf(s("qwertyuiop"), s("asdfghjkl"), s("zxcvbnm")), true),
-        Lang("العربية", listOf(s("ضصثقفغعهخحجد"), s("شسيبلاتنمكطذ"), s("ئءؤرىةوزظ") + "لا"), false)
+        Lang("العربية", listOf(s("ضصثقفغعهخحج"), s("شسيبلاتنمكط"), s("ذءؤرىةوزظد")), false)
     )
 }
 

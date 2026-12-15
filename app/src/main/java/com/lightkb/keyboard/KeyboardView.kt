@@ -129,7 +129,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         listOf(
             first, Key("🌐", LANG), Key("😊", EMOJI),
             Key(lang.name, SPACE, max - 6f),
-            Key(if (lang.hasCase) "." else "،"), Key("⏎", ENTER, 1.5f)
+            Key("."), Key("⏎", ENTER, 1.5f)
         ), true, 1f
     )
 
