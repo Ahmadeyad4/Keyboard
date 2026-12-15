@@ -43,6 +43,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; color = colors.text
     }
+    // الحرف البديل الصغير تحت الحرف (شفافية خفيفة حتى ما يزاحم الحرف الأساسي)
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = (colors.text and 0x00FFFFFF) or (0x99 shl 24)
+    }
     private val rect = RectF()
     private val gridRect = RectF()
     private val hd = Handler(Looper.getMainLooper())
@@ -66,6 +71,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var popupCellW = 0f
     private val popupRect = RectF()
     private val longPress = Runnable { startPopup() }
+    private var lpEnabled = true
 
     // السحب على المسافة لتبديل اللغة
     private var spaceTrack = false
@@ -106,6 +112,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun build() {
+        lpEnabled = Prefs.longPress(context)
         rows.clear()
         val max = lang.rows[0].size.toFloat()
         val toolbar = Row(listOf(Key("GIF", GIF, 2f), Key("📋", CLIP, 1f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
@@ -243,7 +250,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             val base = if (small) 0.30f else 0.42f
             textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)
             val fm = textPaint.fontMetrics
-            c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+            val hint = hintFor(k)
+            val dy = if (hint != null) rect.height() * 0.09f else 0f
+            c.drawText(label, rect.centerX(), rect.centerY() - dy - (fm.ascent + fm.descent) / 2, textPaint)
+            if (hint != null) {
+                hintPaint.textSize = minOf(rect.height() * 0.23f * fs, rect.height() * 0.3f)
+                val hm = hintPaint.fontMetrics
+                c.drawText(hint, rect.centerX(), rect.bottom - rect.height() * 0.07f - hm.descent, hintPaint)
+            }
         }
         if (mode == 2) drawGrid(c)
         if (popupKey != null) drawPopup(c)
@@ -251,10 +265,26 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     // ---------- الضغط المطوّل ----------
     private fun altsFor(k: Key): List<String> {
-        if (k.code != 0 || mode != 0 || !Prefs.longPress(context)) return emptyList()
+        if (k.code != 0 || mode != 0 || !lpEnabled) return emptyList()
         val s = lang.alts[k.label] ?: return emptyList()
         val up = lang.hasCase && shift > 0
         return s.map { if (up) it.toString().uppercase() else it.toString() }
+    }
+
+    /** أول حرف بديل يظهر صغير تحت الحرف (يتبع حالة Shift بالإنجليزي) */
+    private val hintCount = 1
+
+    private fun hintFor(k: Key): String? {
+        if (!lpEnabled || k.code != 0 || mode != 0) return null
+        val a = lang.alts[k.label] ?: return null
+        if (a.isEmpty()) return null
+        val up = lang.hasCase && shift > 0
+        val sb = StringBuilder()
+        for (i in 0 until minOf(hintCount, a.length)) {
+            val t = a.substring(i, i + 1)
+            sb.append(altDisplay(if (up) t.uppercase() else t))
+        }
+        return sb.toString()
     }
 
     private fun armLongPress(k: Key?) {
