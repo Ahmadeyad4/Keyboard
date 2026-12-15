@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -32,28 +34,48 @@ class SettingsActivity : Activity() {
         fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
 
         root.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 26f })
+        section(root, "التفعيل")
         root.addView(btn("1) تفعيل الكيبورد") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
         root.addView(btn("2) اختيار الكيبورد") {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        root.addView(SizeSettingsView(this))
+        // نفس لوحة المسنن اللي داخل الكيبورد (كود واحد)
+        section(root, "إعدادات الكيبورد")
+        root.addView(card(SizeSettingsView(this)))
 
         // ---- التحديث ----
+        section(root, "التحديث")
         root.addView(TextView(this).apply {
             text = "الإصدار الحالي: ${BuildConfig.VERSION_NAME}"; textSize = 16f
-            setPadding(0, pad, 0, 0)
+            setPadding(0, 0, 0, dp(4))
         })
         updBtn = btn("🔄 التحقق من التحديث") { onUpdateClick() }
         status = TextView(this)
         root.addView(updBtn)
         root.addView(status)
 
+        section(root, "جرّب الكيبورد")
         root.addView(EditText(this).apply { hint = "جرّب الكيبورد هنا" })
         setContentView(ScrollView(this).apply { addView(root) })
 
         if (intent.getBooleanExtra("check", false)) onUpdateClick()
+    }
+
+    private fun section(root: LinearLayout, title: String) {
+        root.addView(TextView(this).apply {
+            text = title; textSize = 14f; setTextColor(0xFF6B7280.toInt())
+            setPadding(0, dp(20), 0, dp(6))
+        })
+    }
+
+    private fun card(v: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply {
+            setColor(Colors(isNight()).bg); cornerRadius = dp(14).toFloat()
+        }
+        addView(v)
     }
 
     private fun onUpdateClick() {

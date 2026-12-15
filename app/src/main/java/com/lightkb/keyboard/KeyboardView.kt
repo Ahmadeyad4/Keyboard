@@ -72,6 +72,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val popupRect = RectF()
     private val longPress = Runnable { startPopup() }
     private var lpEnabled = true
+    private var langMode = 0   // 0 الاثنين، 1 سحب المسافة فقط، 2 زر 🌐 فقط
 
     // السحب على المسافة لتبديل اللغة
     private var spaceTrack = false
@@ -113,6 +114,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun build() {
         lpEnabled = Prefs.longPress(context)
+        langMode = Prefs.langMode(context)
         rows.clear()
         val max = lang.rows[0].size.toFloat()
         val toolbar = Row(listOf(Key("GIF", GIF, 2f), Key("📋", CLIP, 1f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
@@ -153,7 +155,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     /** اسم اللغة على المسافة، مع أسهم تدل على إمكانية السحب */
-    private fun spaceLabel() = if (Layouts.all.size > 1) "‹  ${lang.name}  ›" else lang.name
+    private fun spaceLabel() =
+        if (Layouts.all.size > 1 && langMode != 2) "‹  ${lang.name}  ›" else lang.name
 
     private fun switchLang(step: Int) {
         val n = Layouts.all.size
@@ -163,13 +166,17 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         rebuild()
     }
 
-    private fun bottom(max: Float, first: Key) = Row(
-        listOf(
-            first, Key("🌐", LANG), Key("😊", EMOJI),
-            Key(spaceLabel(), SPACE, max - 6f),
-            Key("."), Key("⏎", ENTER, 1.5f)
-        ), true, 1f
-    )
+    private fun bottom(max: Float, first: Key): Row {
+        val globe = langMode != 1   // زر 🌐 يختفي إذا التبديل بالسحب فقط، والمسافة تتوسّع
+        val keys = ArrayList<Key>()
+        keys += first
+        if (globe) keys += Key("🌐", LANG)
+        keys += Key("😊", EMOJI)
+        keys += Key(spaceLabel(), SPACE, max - if (globe) 6f else 5f)
+        keys += Key(".")
+        keys += Key("⏎", ENTER, 1.5f)
+        return Row(keys, true, 1f)
+    }
 
     private fun layoutKeys(w: Float) {
         val unit = context.dp(46) * Prefs.scale(context)
@@ -432,7 +439,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     if (it.code == DEL) { l.onDelete(); hd.postDelayed(repeat, 400) }
                 }
                 armLongPress(pressed)
-                spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
+                spaceTrack = pressed?.code == SPACE && langMode != 2; spaceSwiped = false; swipeX = e.x
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {

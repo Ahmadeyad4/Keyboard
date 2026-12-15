@@ -51,6 +51,9 @@ object Prefs {
     /** الضغط المطوّل على الحرف لإظهار البدائل (شغّال افتراضياً) */
     fun longPress(c: Context) = sp(c).getBoolean("longpress", true)
     fun setLongPress(c: Context, v: Boolean) = sp(c).edit().putBoolean("longpress", v).apply()
+    /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */
+    fun langMode(c: Context) = sp(c).getInt("langmode", 0).coerceIn(0, 2)
+    fun setLangMode(c: Context, v: Int) = sp(c).edit().putInt("langmode", v.coerceIn(0, 2)).apply()
     fun lang(c: Context) = sp(c).getInt("lang", 0)
     fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
 }
