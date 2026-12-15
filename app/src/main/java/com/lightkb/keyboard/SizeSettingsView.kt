@@ -12,7 +12,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/** معاينة حية: صفين من الأزرار بنفس الحجم الحقيقي ونفس حجم الخط. */
+/** معاينة حية: صفين أزرار + صف إيموجي، بنفس الأحجام الحقيقية. */
 class PreviewView(ctx: Context) : View(ctx) {
     private val c = Colors(ctx.isNight())
     private val keyP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.key }
@@ -21,12 +21,17 @@ class PreviewView(ctx: Context) : View(ctx) {
     }
     private val rect = RectF()
     private val rows = listOf("qwertyuiop".map { it.toString() }, "ضصثقفغعهخح".map { it.toString() })
+    private val sample = listOf("😀", "🐶", "🍔", "🚗", "⚽", "🏁", "🇮🇶", "❤️", "👍", "🔥", "🎉")
 
     fun refresh() { requestLayout(); invalidate() }
     private fun keyH() = context.dp(46) * Prefs.scale(context)
+    private fun emojiH() = keyH() * Prefs.emoji(context)
 
     override fun onMeasure(w: Int, h: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(w), (keyH() * rows.size + context.dp(8)).toInt())
+        setMeasuredDimension(
+            MeasureSpec.getSize(w),
+            (keyH() * rows.size + emojiH() + context.dp(12)).toInt()
+        )
     }
 
     override fun onDraw(cv: Canvas) {
@@ -40,10 +45,19 @@ class PreviewView(ctx: Context) : View(ctx) {
             val fm = textP.fontMetrics
             cv.drawText(s, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textP)
         }
+        // صف إيموجي
+        val cols = Prefs.emojiCols(context)
+        val cw = width / cols.toFloat(); val ch = emojiH()
+        val y0 = top + rows.size * kh + gap
+        textP.textSize = minOf(cw, ch) * 0.62f
+        val fm = textP.fontMetrics
+        for (i in 0 until minOf(cols, sample.size)) {
+            cv.drawText(sample[i], i * cw + cw / 2, y0 + ch / 2 - (fm.ascent + fm.descent) / 2, textP)
+        }
     }
 }
 
-/** شريطين (حجم الحروف + حجم الكيبورد) بأزرار − و + ومعاينة تتحدث مباشرة. */
+/** ثلاث أشرطة (الحروف + الإيموجي + الكيبورد) بأزرار − و + ومعاينة تتحدث مباشرة. */
 class SizeSettingsView(ctx: Context, private val onChange: () -> Unit = {}) : LinearLayout(ctx) {
     private val c = Colors(ctx.isNight())
     private val preview = PreviewView(ctx)
@@ -53,6 +67,7 @@ class SizeSettingsView(ctx: Context, private val onChange: () -> Unit = {}) : Li
         setBackgroundColor(c.bg)
         setPadding(ctx.dp(12), ctx.dp(8), ctx.dp(12), ctx.dp(8))
         addView(control("حجم الحروف", Prefs.font(ctx)) { Prefs.setFont(ctx, it) })
+        addView(control("حجم الإيموجي", Prefs.emoji(ctx)) { Prefs.setEmoji(ctx, it) })
         addView(control("حجم الكيبورد", Prefs.scale(ctx)) { Prefs.setScale(ctx, it) })
         addView(TextView(ctx).apply {
             text = "المعاينة"; setTextColor(c.text); textSize = 12f

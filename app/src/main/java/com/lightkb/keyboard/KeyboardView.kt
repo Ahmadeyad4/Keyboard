@@ -159,13 +159,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             y += h
         }
         totalH = y + padTop
-        cellW = w / Emoji.COLS
-        cellH = unit
+        val cols = Prefs.emojiCols(context)
+        if (mode == 2) Emoji.layout(cols)
+        cellW = w / cols
+        cellH = unit * Prefs.emoji(context)
         scrollY = scrollY.coerceIn(0f, maxScroll())
     }
 
     private fun maxScroll(): Float {
-        val totalRows = Emoji.cells.size / Emoji.COLS
+        val totalRows = Emoji.cells.size / Emoji.cols
         return maxOf(0f, totalRows * cellH - gridRect.height())
     }
 
@@ -217,19 +219,19 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             val fm = textPaint.fontMetrics
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
         }
-        if (mode == 2) drawGrid(c, fs)
+        if (mode == 2) drawGrid(c)
     }
 
-    private fun drawGrid(c: Canvas, fs: Float) {
+    private fun drawGrid(c: Canvas) {
         val cells = Emoji.cells
         c.save()
         c.clipRect(gridRect)
-        textPaint.textSize = minOf(cellH * 0.55f * fs, cellW * 0.85f)
+        textPaint.textSize = minOf(cellW, cellH) * 0.62f
         val fm = textPaint.fontMetrics
         val first = (scrollY / cellH).toInt()
         val last = ((scrollY + gridRect.height()) / cellH).toInt()
-        for (r in first..last) for (col in 0 until Emoji.COLS) {
-            val i = r * Emoji.COLS + col
+        for (r in first..last) for (col in 0 until Emoji.cols) {
+            val i = r * Emoji.cols + col
             if (i >= cells.size) break
             val e = cells[i] ?: continue
             val top = gridRect.top + r * cellH - scrollY
@@ -250,9 +252,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun cellAt(x: Float, y: Float): Int {
-        val col = (x / cellW).toInt().coerceIn(0, Emoji.COLS - 1)
+        val col = (x / cellW).toInt().coerceIn(0, Emoji.cols - 1)
         val row = ((y - gridRect.top + scrollY) / cellH).toInt()
-        val i = row * Emoji.COLS + col
+        val i = row * Emoji.cols + col
         return if (i in Emoji.cells.indices && Emoji.cells[i] != null) i else -1
     }
 
