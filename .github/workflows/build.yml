@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,7 +20,13 @@ jobs:
         run: gradle assembleRelease --no-daemon
         env:
           GIPHY_KEY: ${{ secrets.GIPHY_KEY }}
-      - uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk LightKeyboard.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
         with:
-          name: LightKeyboard-apk
-          path: app/build/outputs/apk/release/*.apk
+          tag_name: v${{ github.run_number }}
+          name: v${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: LightKeyboard.apk
+          make_latest: true
