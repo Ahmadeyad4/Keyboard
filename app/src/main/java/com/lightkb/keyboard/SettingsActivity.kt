@@ -32,11 +32,49 @@ class SettingsActivity : Activity() {
     private var scroll: ScrollView? = null
     private var previewMode = 0          // 0 حروف، 1 رموز، 2 إيموجي (اختيار المستخدم بالمعاينة)
     private var previewShown = true
+    private var page = SettingsPage.MAIN
+    private var mainY = 0
+    private var activated = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        val check = intent.getBooleanExtra("check", false)
+        page = b?.getInt("page") ?: if (check) SettingsPage.GENERAL else SettingsPage.MAIN
         buildUi()
-        if (intent.getBooleanExtra("check", false)) onUpdateClick()
+        if (check && b == null) onUpdateClick()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("page", page)
+    }
+
+    private fun go(target: Int) {
+        if (page == SettingsPage.MAIN) mainY = scroll?.scrollY ?: 0
+        page = target
+        scroll = null
+        previewMode = 0
+        buildUi()
+        if (target == SettingsPage.MAIN) scroll?.let { sv -> sv.post { sv.scrollTo(0, mainY) } }
+    }
+
+    private fun back() =
+        go(if (page == SettingsPage.LANG_LIST) SettingsPage.LANGS else SettingsPage.MAIN)
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != SettingsPage.MAIN) back() else super.onBackPressed()
+    }
+
+    private fun isEnabled() = (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+        .enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun isSelected() = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        ?.startsWith("$packageName/") == true
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && page == SettingsPage.MAIN && activated != (isEnabled() && isSelected())) buildUi()
     }
 
     /** يبني الصفحة كاملة (تُعاد عند تغيير الثيم حتى تتغير ألوان الصفحة نفسها). يحافظ على موضع التمرير. */
@@ -104,51 +142,59 @@ class SettingsActivity : Activity() {
             setPadding(pad, 0, pad, pad * 2)
         }
 
-        // التفعيل
-        content.addView(list.header("التفعيل"))
-        val act = list.card()
-        list.add(act, list.row("تفعيل الكيبورد", "افتح إعدادات لوحات المفاتيح وفعّله", list.chevron()) {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        }.view)
-        list.add(act, list.row("اختيار الكيبورد", "اجعله لوحة المفاتيح الحالية", list.chevron()) {
-            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        }.view)
-        content.addView(act)
+        // التفعيل: يظهر بس إذا الكيبورد بعده ما مفعّل أو ما مختار
+        activated = isEnabled() && isSelected()
+        if (page == SettingsPage.MAIN && !activated) {
+            content.addView(list.header("التفعيل"))
+            val act = list.card()
+            list.add(act, list.row("تفعيل الكيبورد", "افتح إعدادات لوحات المفاتيح وفعّله", list.chevron()) {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }.view)
+            list.add(act, list.row("اختيار الكيبورد", "اجعله لوحة المفاتيح الحالية", list.chevron()) {
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            }.view)
+            content.addView(act)
+        }
 
-        // كل الإعدادات
         content.addView(SettingsPage(
             this,
             onChange = { emoji -> kv?.let { it.mode = if (emoji) 2 else previewMode; it.rebuild() } },
             onRebuild = { buildUi() },
-            onPickBg = { pickBackground() }
+            onPickBg = { pickBackground() },
+            page = page,
+            onOpen = { go(it) }
         ))
 
-        // التحديث
-        content.addView(list.header("التحديث"))
-        val upd = list.card()
-        val ur = list.row("التحقق من التحديث", "الإصدار الحالي: ${BuildConfig.VERSION_NAME}", list.chevron()) {
-            onUpdateClick()
+        if (page == SettingsPage.GENERAL) {
+            // التحديث
+            content.addView(list.header("التحديث"))
+            val upd = list.card()
+            val ur = list.row("التحقق من التحديث", "الإصدار الحالي: ${BuildConfig.VERSION_NAME}", list.chevron()) {
+                onUpdateClick()
+            }
+            updBtn = ur.title
+            if (pending != null) updBtn.text = "⬇️ تحميل وتثبيت"
+            list.add(upd, ur.view)
+            content.addView(upd)
+            status = TextView(this).apply {
+                textSize = 13f; setTextColor(c.sub); setPadding(dp(8), dp(8), dp(8), 0)
+                text = statusMsg
+            }
+            content.addView(status)
         }
-        updBtn = ur.title
-        if (pending != null) updBtn.text = "⬇️ تحميل وتثبيت"
-        list.add(upd, ur.view)
-        content.addView(upd)
-        status = TextView(this).apply {
-            textSize = 13f; setTextColor(c.sub); setPadding(dp(8), dp(8), dp(8), 0)
-            text = statusMsg
-        }
-        content.addView(status)
 
-        // تجربة الكيبورد
-        content.addView(list.header("جرّب الكيبورد"))
-        val test = list.card()
-        test.addView(EditText(this).apply {
-            hint = "جرّب الكيبورد هنا"
-            setTextColor(c.ui); setHintTextColor(c.sub)
-            background = null
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        })
-        content.addView(test)
+        if (page == SettingsPage.MAIN) {
+            // تجربة الكيبورد
+            content.addView(list.header("جرّب الكيبورد"))
+            val test = list.card()
+            test.addView(EditText(this).apply {
+                hint = "جرّب الكيبورد هنا"
+                setTextColor(c.ui); setHintTextColor(c.sub)
+                background = null
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            })
+            content.addView(test)
+        }
 
         val sv = ScrollView(this).apply { addView(content) }
         scroll = sv
@@ -160,12 +206,28 @@ class SettingsActivity : Activity() {
             setBackgroundColor(c.page)
             setPadding(0, pad * 2, 0, 0)
         }
-        root.addView(modeBar, LinearLayout.LayoutParams(MATCH, WRAP).apply {
-            marginStart = pad; marginEnd = pad; bottomMargin = dp(8)
-        })
-        root.addView(previewBox, LinearLayout.LayoutParams(MATCH, WRAP).apply {
-            marginStart = pad; marginEnd = pad
-        })
+        if (page != SettingsPage.MAIN) {
+            root.addView(TextView(this).apply {
+                text = "→  " + SettingsPage.titles[page]
+                textSize = 20f; setTextColor(c.ui); typeface = Typeface.DEFAULT_BOLD
+                setPadding(pad, 0, pad, dp(12))
+                setOnClickListener { back() }
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        } else {
+            root.addView(TextView(this).apply {
+                text = SettingsPage.titles[page]
+                textSize = 24f; setTextColor(c.ui); typeface = Typeface.DEFAULT_BOLD
+                setPadding(pad, 0, pad, dp(4))
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        if (page == SettingsPage.LOOK || page == SettingsPage.SIZE) {
+            root.addView(modeBar, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                marginStart = pad; marginEnd = pad; bottomMargin = dp(8)
+            })
+            root.addView(previewBox, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                marginStart = pad; marginEnd = pad
+            })
+        } else kv = null
         root.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(root)
     }

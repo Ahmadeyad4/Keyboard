@@ -1,5 +1,6 @@
 package com.lightkb.keyboard
 
+import android.content.Intent
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
@@ -212,6 +213,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onGif() = showPanel(gif)
     override fun onSettings() = openSettings()
+    override fun onSettingsLong() {
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
     override fun onClipboard() = showPanel(clip)
     override fun onPasteSuggestion(item: ClipItem) = paste(item)
     override fun onSuggestionClosed() { suggestion = null }

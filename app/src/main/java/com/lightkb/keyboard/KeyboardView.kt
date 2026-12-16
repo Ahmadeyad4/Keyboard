@@ -29,6 +29,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onEnter()
         fun onGif()
         fun onSettings()
+        fun onSettingsLong() {}
         fun onClipboard()
         fun onPasteSuggestion(item: ClipItem)   // ضغط على شريط المنسوخ
         fun onSuggestionClosed()
@@ -128,6 +129,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var popupCellW = 0f
     private val popupRect = RectF()
     private val longPress = Runnable { startPopup() }
+    private val settingsHold = Runnable {
+        if (pressed?.code == SETTINGS) {
+            pressed = null          // حتى رفع الإصبع ما يفتح اللوحة الصغيرة
+            Feedback.tap(this)
+            invalidate()
+            l.onSettingsLong()
+        }
+    }
     private var lpEnabled = true
     private var langMode = 0   // 0 الاثنين، 1 سحب المسافة فقط، 2 زر 🌐 فقط
     private var hintsOn = true
@@ -477,7 +486,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun armLongPress(k: Key?) {
-        hd.removeCallbacks(longPress)
+        hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+        if (k?.code == SETTINGS) hd.postDelayed(settingsHold, 500)
         if (k != null && altsFor(k).isNotEmpty())
             hd.postDelayed(longPress, Prefs.longPressDelay(context).toLong())
     }
@@ -681,7 +691,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 if (pressed?.code != DEL && h !== pressed) { pressed = h; armLongPress(h); invalidate() }
             }
             MotionEvent.ACTION_UP -> {
-                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
                 val k = pressed
                 pressed = null
                 if (spaceTrack) {
@@ -704,7 +714,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
-                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
                 clearPopup(); pressed = null
                 spaceTrack = false; spaceSwiped = false
                 cursorMode = false; hd.removeCallbacks(cursorStart)
@@ -913,7 +923,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onDetachedFromWindow() {
-        hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
+        hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
         super.onDetachedFromWindow()
     }
 }

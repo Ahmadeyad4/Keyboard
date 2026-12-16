@@ -32,7 +32,9 @@ class SettingsPage(
     private val act: Activity,
     private val onChange: (emoji: Boolean) -> Unit,
     private val onRebuild: () -> Unit,
-    private val onPickBg: () -> Unit
+    private val onPickBg: () -> Unit,
+    private val page: Int,
+    private val onOpen: (Int) -> Unit
 ) : LinearLayout(act) {
 
     private val c = Colors(act)
@@ -40,25 +42,59 @@ class SettingsPage(
     private val toolbarCard = ui.card()
     private val pct: (Int) -> String = { "$it%" }
 
+    companion object {
+        const val MAIN = 0
+        const val LOOK = 1
+        const val SIZE = 2
+        const val TYPING = 3
+        const val LANGS = 4
+        const val SOUND = 5
+        const val TOOLBAR = 6
+        const val GENERAL = 7
+        const val LANG_LIST = 8
+
+        val titles = listOf(
+            "الإعدادات", "🎨 المظهر", "📐 الحجم والتخطيط", "⌨️ الكتابة", "🌐 اللغات",
+            "🔊 الصوت والاهتزاز", "🧰 شريط الأدوات", "⚙️ عام", "✍️ لغات الكتابة"
+        )
+    }
+
     init {
         orientation = VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_RTL   // العنوان يمين والمفتاح يسار
 
-        section("المظهر") { appearance(it) }
-        section("الأزرار والحروف") { buttons(it) }
-        section("الأبعاد") { dimensions(it) }
-        section("الكتابة") { typing(it) }
-        section("الاهتزاز والصوت") { feedback(it) }
-        section("اللغات") { languages(it) }
+        when (page) {
+            MAIN -> {
+                category(LOOK, "الثيمات والألوان والخط")
+                category(SIZE, "الارتفاع والعرض وأحجام الحروف")
+                category(TYPING, "الضغط المطوّل والاقتراحات والاختصارات")
+                category(LANGS, "لغات الكتابة وطريقة التبديل")
+                category(SOUND, "صوت الضغط والاهتزاز")
+                category(TOOLBAR, "إظهار الأزرار وترتيبها")
+                category(GENERAL, "التحديث وإعادة الضبط")
+            }
+            LOOK -> { section("الثيم والألوان") { appearance(it) }; section("الأزرار والحروف") { buttons(it) } }
+            SIZE -> section("الأبعاد") { dimensions(it) }
+            TYPING -> section("الكتابة") { typing(it) }
+            LANGS -> section("اللغات") { languages(it) }
+            SOUND -> section("الاهتزاز والصوت") { feedback(it) }
+            TOOLBAR -> {
+                section("شريط الأدوات") {
+                    switchRow(it, "إظهار شريط الأدوات", "الصف العلوي فوق الحروف", Prefs.toolbarShow(act)) { v -> Prefs.setToolbarShow(act, v) }
+                }
+                addView(toolbarCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+                fillToolbar()
+            }
+            GENERAL -> section("إعادة الضبط") { reset(it) }
+            LANG_LIST -> section("فعّل اللغات اللي تكتب بيها") { languageList(it) }
+        }
+    }
 
-        addView(ui.header("شريط الأدوات"))
-        val showCard = ui.card()
-        switchRow(showCard, "إظهار شريط الأدوات", "الصف العلوي فوق الحروف", Prefs.toolbarShow(act)) { Prefs.setToolbarShow(act, it) }
-        addView(showCard, LayoutParams(MATCH, WRAP))
-        addView(toolbarCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
-        fillToolbar()
-
-        section("إعادة الضبط") { reset(it) }
+    /** مستطيل مستقل لكل قسم بالصفحة الرئيسية */
+    private fun category(target: Int, sub: String) {
+        val card = ui.card()
+        ui.add(card, ui.row(titles[target], sub, ui.chevron()) { onOpen(target) }.view)
+        addView(card, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
     }
 
     // ------------------------------------------------------------ مساعدات
@@ -74,8 +110,8 @@ class SettingsPage(
         if (c.night) android.R.style.Theme_DeviceDefault_Dialog_Alert
         else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
 
-    private fun switchRow(card: LinearLayout, title: String, sub: String?, init: Boolean, set: (Boolean) -> Unit) {
-        val sw = ui.switch(init) { set(it); onChange(false) }
+    private fun switchRow(card: LinearLayout, title: String, sub: String?, init: Boolean, rebuild: Boolean = false, set: (Boolean) -> Unit) {
+        val sw = ui.switch(init) { set(it); if (rebuild) onRebuild() else onChange(false) }
         ui.add(card, ui.row(title, sub, sw) { sw.toggle() }.view)
     }
 
@@ -313,60 +349,64 @@ class SettingsPage(
         choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
             { Prefs.align(act) }, { Prefs.setAlign(act, it) })
         sliderRow(card, "حجم الإيموجي", 70, 150, pctF(Prefs.emoji(act)), pct, emoji = true) { Prefs.setEmoji(act, it / 100f) }
+        switchRow(card, "صف الأرقام", "يظهر فوق الحروف", Prefs.numRow(act)) { Prefs.setNumRow(act, it) }
+        switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
     }
 
     // ------------------------------------------------------------ الكتابة
 
     private fun typing(card: LinearLayout) {
-        switchRow(card, "صف الأرقام", "يظهر فوق الحروف", Prefs.numRow(act)) { Prefs.setNumRow(act, it) }
-        switchRow(card, "الضغط المطوّل على الحرف", "يفتح الحروف البديلة والتشكيل", Prefs.longPress(act)) { Prefs.setLongPress(act, it) }
-        sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }) { Prefs.setLongPressDelay(act, it) }
+        switchRow(card, "الضغط المطوّل على الحرف", "يفتح الحروف البديلة والتشكيل", Prefs.longPress(act), rebuild = true) { Prefs.setLongPress(act, it) }
+        if (Prefs.longPress(act)) sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }) { Prefs.setLongPressDelay(act, it) }
         switchRow(card, "حرف كبير تلقائياً", "بأول الحقل (للإنجليزي)", Prefs.autoCap(act)) { Prefs.setAutoCap(act, it) }
         switchRow(card, "نقطة بمسافتين", "مسافتين ورا حرف = نقطة ومسافة", Prefs.doubleSpace(act)) { Prefs.setDoubleSpace(act, it) }
         switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
             Prefs.sp(act).edit().putBoolean("suggest", it).apply()
         }
-        card.addView(TextView(act).apply {
-            text = "✎ تعديل الاختصارات"
-            textSize = 16f
-            setTextColor(Colors(act).text)
-            setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(14))
-            setOnClickListener {
-                val input = android.widget.EditText(act).apply {
-                    setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
-                }
-                AlertDialog.Builder(act)
-                    .setTitle("سطر لكل اختصار: اختصار=النص")
-                    .setView(input)
-                    .setPositiveButton("حفظ") { _, _ ->
-                        Prefs.sp(act).edit().putString("shortcuts", input.text.toString()).apply()
-                    }
-                    .setNegativeButton("إلغاء", null)
-                    .show()
+        ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل", ui.chevron()) {
+            val input = android.widget.EditText(act).apply {
+                setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
             }
-        })
-        switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
+            AlertDialog.Builder(act, dialogTheme())
+                .setTitle("سطر لكل اختصار: اختصار=النص")
+                .setView(input)
+                .setPositiveButton("حفظ") { _, _ ->
+                    Prefs.sp(act).edit().putString("shortcuts", input.text.toString()).apply()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
     }
 
     // ------------------------------------------------------------ الاهتزاز والصوت
 
     private fun feedback(card: LinearLayout) {
-        switchRow(card, "الاهتزاز عند الضغط", null, Prefs.vibrate(act)) {
+        switchRow(card, "الاهتزاز عند الضغط", null, Prefs.vibrate(act), rebuild = true) {
             Prefs.setVibrate(act, it)
             if (it) Feedback.buzz(act, Prefs.vibStrength(act))
         }
-        choiceRow(card, "قوة الاهتزاز", listOf("خفيف", "متوسط", "قوي"),
+        if (Prefs.vibrate(act)) choiceRow(card, "قوة الاهتزاز", listOf("خفيف", "متوسط", "قوي"),
             { Prefs.vibStrength(act) - 1 }, { Prefs.setVibStrength(act, it + 1); Feedback.buzz(act, it + 1) })
-        switchRow(card, "صوت الضغط", "يشتغل إذا «أصوات اللمس» مفعّلة بإعدادات الجهاز", Prefs.sound(act)) {
+        switchRow(card, "صوت الضغط", "يشتغل إذا «أصوات اللمس» مفعّلة بإعدادات الجهاز", Prefs.sound(act), rebuild = true) {
             Prefs.setSound(act, it)
             if (it) Feedback.click(act, 0)
         }
-        sliderRow(card, "مستوى الصوت", 10, 100, Prefs.soundVol(act), pct) { Prefs.setSoundVol(act, it) }
+        if (Prefs.sound(act)) sliderRow(card, "مستوى الصوت", 10, 100, Prefs.soundVol(act), pct) { Prefs.setSoundVol(act, it) }
     }
 
     // ------------------------------------------------------------ اللغات
 
     private fun languages(card: LinearLayout) {
+        val on = Prefs.enabledLangs(act).joinToString("، ") { Layouts.all[it].name }
+        ui.add(card, ui.row("لغات الكتابة", on, ui.chevron()) { onOpen(LANG_LIST) }.view)
+        val startLabels = listOf("آخر لغة استخدمتها") + Layouts.all.map { it.name }
+        choiceRow(card, "اللغة عند فتح الكيبورد", startLabels,
+            { Prefs.startLang(act) + 1 }, { Prefs.setStartLang(act, it - 1) })
+        choiceRow(card, "طريقة تبديل اللغة", listOf("سحب المسافة + زر 🌐", "سحب المسافة فقط", "زر 🌐 فقط"),
+            { Prefs.langMode(act) }, { Prefs.setLangMode(act, it) })
+    }
+
+    private fun languageList(card: LinearLayout) {
         Layouts.all.forEachIndexed { i, lang ->
             lateinit var sw: android.widget.Switch
             sw = ui.switch(Prefs.isLangEnabled(act, i)) { on ->
@@ -375,13 +415,8 @@ class SettingsPage(
                     Toast.makeText(act, "لازم تبقى لغة وحدة مفعّلة على الأقل", Toast.LENGTH_SHORT).show()
                 } else onChange(false)
             }
-            ui.add(card, ui.row(lang.name, "تظهر عند تبديل اللغة", sw) { sw.toggle() }.view)
+            ui.add(card, ui.row(lang.name, "مدمجة، ما تحتاج تنزيل", sw) { sw.toggle() }.view)
         }
-        val startLabels = listOf("آخر لغة استخدمتها") + Layouts.all.map { it.name }
-        choiceRow(card, "اللغة عند فتح الكيبورد", startLabels,
-            { Prefs.startLang(act) + 1 }, { Prefs.setStartLang(act, it - 1) })
-        choiceRow(card, "طريقة تبديل اللغة", listOf("سحب المسافة + زر 🌐", "سحب المسافة فقط", "زر 🌐 فقط"),
-            { Prefs.langMode(act) }, { Prefs.setLangMode(act, it) })
     }
 
     // ------------------------------------------------------------ شريط الأدوات
