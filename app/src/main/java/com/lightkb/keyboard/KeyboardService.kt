@@ -27,6 +27,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var clip: ClipPanel
     private val ui = Handler(Looper.getMainLooper())
     private var themeSig = ""
+    private var suggestion: ClipItem? = null   // آخر منسوخ لشريط اللصق
+    private var suggestionAt = 0L
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
@@ -81,6 +83,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val cap = Prefs.autoCap(this) && cls == InputType.TYPE_CLASS_TEXT &&
                 currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
         kv.startInput(mode, cap)
+        // المنسوخ يبقى معروض 3 دقايق
+        if (System.currentTimeMillis() - suggestionAt > 180_000) suggestion = null
+        kv.setSuggestion(suggestion)
     }
 
     override fun onText(s: String) {
@@ -112,6 +117,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onGif() = showPanel(gif)
     override fun onSettings() = openSettings()
     override fun onClipboard() = showPanel(clip)
+    override fun onPasteSuggestion(item: ClipItem) = paste(item)
+    override fun onSuggestionClosed() { suggestion = null }
+
+    private fun suggest(item: ClipItem?) {
+        suggestion = item
+        suggestionAt = System.currentTimeMillis()
+        if (::kv.isInitialized) kv.setSuggestion(item)
+    }
 
     // ---------- بحث GIF: لوحة الـ GIF فوق + الكيبورد بوضع البحث تحتها ----------
     private fun startGifSearch() {
@@ -191,16 +204,22 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             val desc = c.description
             // نتجاهل اللي مصنّف حساس (مثل كلمات السر من مدراء كلمات المرور)
             if (Build.VERSION.SDK_INT >= 26 &&
-                desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return
+                desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { suggest(null); return }
             val item = c.getItemAt(0)
             val uri = item.uri
             if (uri != null) {
                 if (!desc.hasMimeType("image/*")) return
                 val mime = contentResolver.getType(uri) ?: "image/png"
-                Thread { if (ClipStore.addImage(this, uri, mime)) ui.post { refreshClip() } }.start()
+                Thread {
+                    val added = ClipStore.addImage(this, uri, mime)
+                    if (added != null) ui.post { refreshClip(); suggest(added) }
+                }.start()
             } else {
                 val t = item.coerceToText(this)?.toString()
-                if (!t.isNullOrBlank()) { ClipStore.addText(this, t); refreshClip() }
+                if (!t.isNullOrBlank()) {
+                    ClipStore.addText(this, t); refreshClip()
+                    suggest(ClipItem(0, ClipStore.TEXT, t, "text/plain", false))
+                }
             }
         } catch (e: Exception) { }
     }
@@ -212,12 +231,13 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun paste(item: ClipItem) {
         if (item.type == ClipStore.TEXT) {
             onText(item.data)
+            suggest(null)
             showPanel(null)
         } else {
             try {
                 val f = ClipStore.imageFile(this, item.data)
                 val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-                if (commitImage(uri, item.mime)) showPanel(null) else toast("هذا التطبيق ما يدعم لصق الصور")
+                if (commitImage(uri, item.mime)) { suggest(null); showPanel(null) } else toast("هذا التطبيق ما يدعم لصق الصور")
             } catch (e: Exception) { toast("تعذر لصق الصورة") }
         }
     }

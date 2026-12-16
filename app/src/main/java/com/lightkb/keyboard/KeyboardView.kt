@@ -13,6 +13,9 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.graphics.BitmapFactory
+import android.text.TextPaint
+import android.text.TextUtils
 import android.widget.OverScroller
 import kotlin.math.abs
 
@@ -26,6 +29,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onGif()
         fun onSettings()
         fun onClipboard()
+        fun onPasteSuggestion(item: ClipItem)   // ضغط على شريط المنسوخ
+        fun onSuggestionClosed()
         fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
         fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 اسم قائمة، 4 ملاحظة)
         fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF، 3 اسم قائمة)
@@ -39,6 +44,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val LANG = -5; const val EMOJI = -6; const val SYM = -7; const val ABC = -8
         const val GIF = -9; const val SETTINGS = -10; const val CLIP = -11
         const val SEARCH = -12; const val SBAR = -13; const val SCLOSE = -14
+        const val SUGGEST = -15; const val SUGCLOSE = -16
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
@@ -61,6 +67,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val padTop = ctx.dp(4).toFloat()
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
     private val scroller = OverScroller(ctx)
+
+    // آخر شي منسوخ: يظهر بشريط فوق الأرقام
+    private var suggestion: ClipItem? = null
+    private var thumb: Bitmap? = null
+    private val sugPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
@@ -164,6 +175,27 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         c.drawBitmap(b, bgSrc, bgDst, null)
     }
 
+    fun setSuggestion(item: ClipItem?) {
+        if (item === suggestion) return
+        suggestion = item
+        thumb = null
+        if (item != null && item.type == ClipStore.IMAGE) {
+            val path = ClipStore.imageFile(context, item.data).path
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, o)
+            o.inSampleSize = maxOf(1, o.outHeight / context.dp(48))
+            o.inJustDecodeBounds = false
+            thumb = BitmapFactory.decodeFile(path, o)
+        }
+        if (!searching) rebuild()   // بوضع البحث يظهر بعد ما يخلص
+    }
+
+    private fun dismissSuggestion() {
+        if (suggestion == null || searching) return
+        l.onSuggestionClosed()
+        setSuggestion(null)
+    }
+
     fun rebuild() {
         hd.removeCallbacks(longPress); clearPopup()
         applyTheme()
@@ -180,8 +212,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         rows.clear()
         val max = lang.rows[0].size.toFloat()
         val tbItems = if (Prefs.toolbarShow(context)) ToolbarItems.visible(context) else emptyList()
+        // المنسوخ الجديد ياخذ مكان شريط الأدوات مؤقتاً (✕ يرجّعه)
         val toolbar: Row? =
-            if (tbItems.isEmpty()) null
+            if (suggestion != null) Row(listOf(Key(" ", SUGGEST, 8.6f), Key("✕", SUGCLOSE, 1.4f)), true, 0.75f)
+            else if (tbItems.isEmpty()) null
             else Row(tbItems.map { Key(it.label, it.code, it.weight) }, true, 0.75f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
@@ -321,6 +355,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (k.label.isEmpty()) continue
             rect.set(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap)
             if (k.code == SBAR) { drawSearchBar(c); continue }
+            if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
             keyPaint.color = when {
                 k === pressed -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
@@ -333,6 +368,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             c.drawRoundRect(rect, radius, radius, keyPaint)
             if (k.code == SEARCH) {
                 drawMagnifier(c, rect.centerX(), rect.centerY(), rect.height() * 0.6f, colors.text)
+                continue
+            }
+            if (k.code == EMOJI) {
+                drawSmiley(c, rect.centerX(), rect.centerY(), minOf(rect.height() * 0.5f, rect.width() * 0.62f), colors.text)
                 continue
             }
 
@@ -621,7 +660,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     /** يكتب بالتطبيق، أو بشريط البحث إذا كنا بوضع البحث */
     private fun emit(s: String) {
-        if (!searching) { l.onText(s); return }
+        if (!searching) { l.onText(s); dismissSuggestion(); return }   // بدأ يكتب: يختفي الشريط
         if (s.isBlank() && (query.isEmpty() || query.endsWith(' '))) return
         if (searchKind == 3 && query.length >= 30) return
         if (searchKind == 4 && query.length >= 500) return
@@ -710,6 +749,46 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         c.drawText(s, left, rect.centerY() - (fm.ascent + fm.descent) / 2, barPaint)
     }
 
+    private fun drawSuggestion(c: Canvas, down: Boolean) {
+        val item = suggestion ?: return
+        val h = rect.height()
+        keyPaint.color = if (down) colors.pressed else colors.key
+        c.drawRoundRect(rect, h / 2, h / 2, keyPaint)
+
+        sugPaint.color = colors.text
+        sugPaint.typeface = textPaint.typeface
+        sugPaint.textSize = h * 0.40f
+        val img = thumb
+        val icon = h * 0.42f
+        val space = h * 0.25f
+        val imgW = if (img != null) minOf(h * 0.75f * img.width / img.height, h * 1.8f) else 0f
+        val imgSpace = if (img != null) imgW + space else 0f
+        val raw = if (item.type == ClipStore.IMAGE) "صورة"
+                  else item.data.take(200).replace('\n', ' ').trim()
+        val avail = maxOf(0f, rect.width() - h - icon - space - imgSpace)
+        val s = TextUtils.ellipsize(raw, sugPaint, avail, TextUtils.TruncateAt.END).toString()
+        val tw = sugPaint.measureText(s)
+        var x = rect.centerX() - (imgSpace + tw + space + icon) / 2
+
+        if (img != null) {
+            val dst = RectF(x, rect.centerY() - h * 0.375f, x + imgW, rect.centerY() + h * 0.375f)
+            c.drawBitmap(img, null, dst, keyPaint.apply { alpha = 255 })
+            x += imgSpace
+        }
+        val fm = sugPaint.fontMetrics
+        c.drawText(s, x, rect.centerY() - (fm.ascent + fm.descent) / 2, sugPaint)
+        x += tw + space
+
+        // أيقونة الحافظة
+        sugPaint.style = Paint.Style.STROKE
+        sugPaint.strokeWidth = icon * 0.11f
+        val top = rect.centerY() - icon / 2
+        val r = icon * 0.14f
+        c.drawRoundRect(RectF(x + icon * 0.12f, top + icon * 0.1f, x + icon * 0.88f, top + icon), r, r, sugPaint)
+        c.drawRoundRect(RectF(x + icon * 0.32f, top, x + icon * 0.68f, top + icon * 0.22f), r / 2, r / 2, sugPaint)
+        sugPaint.style = Paint.Style.FILL
+    }
+
     private fun fire(k: Key) {
         when (k.code) {
             0 -> {
@@ -722,6 +801,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             SEARCH -> beginSearch(1)
             SCLOSE -> closeSearch()
             SBAR -> { }
+            SUGGEST -> suggestion?.let { l.onPasteSuggestion(it) }
+            SUGCLOSE -> dismissSuggestion()
             SHIFT -> {
                 val now = SystemClock.uptimeMillis()
                 shift = when (shift) {

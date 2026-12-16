@@ -126,23 +126,24 @@ object ClipStore {
         save(ctx)
     }
 
-    /** ينسخ الصورة لمجلد التطبيق (لأن رابط الحافظة مؤقت). يرجع true إذا نجح. */
-    fun addImage(ctx: Context, uri: Uri, mime: String): Boolean {
+    /** ينسخ الصورة لمجلد التطبيق (لأن رابط الحافظة مؤقت). يرجع العنصر إذا نجح. */
+    fun addImage(ctx: Context, uri: Uri, mime: String): ClipItem? {
         return try {
             val ext = extFor(mime)
             val dir = File(ctx.filesDir, "clips").apply { mkdirs() }
             val name = "c_${System.currentTimeMillis()}.$ext"
             val f = File(dir, name)
             ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-                ?: return false
-            if (f.length() == 0L || f.length() > MAX_IMG_BYTES) { f.delete(); return false }
+                ?: return null
+            if (f.length() == 0L || f.length() > MAX_IMG_BYTES) { f.delete(); return null }
             synchronized(this) {
                 ensure(ctx)
-                items.add(0, ClipItem(nextId(), IMAGE, name, mime, false))
+                val item = ClipItem(nextId(), IMAGE, name, mime, false)
+                items.add(0, item)
                 trim(ctx); save(ctx)
+                item
             }
-            true
-        } catch (e: Exception) { false }
+        } catch (e: Exception) { null }
     }
 
     private fun extFor(mime: String) = when {

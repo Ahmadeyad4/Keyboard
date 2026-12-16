@@ -42,6 +42,18 @@ fun drawMagnifier(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
     c.drawLine(ox + d, oy + d, cx + size * 0.38f, cy + size * 0.38f, magPaint)
 }
 
+/** وجه مبتسم بخطوط فقط (زر الإيموجي)، يتلوّن حسب المظهر */
+fun drawSmiley(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    magPaint.color = color
+    magPaint.strokeWidth = size * 0.09f
+    c.drawCircle(cx, cy, size * 0.45f, magPaint)
+    val r = size * 0.23f
+    c.drawArc(cx - r, cy - r, cx + r, cy + r, 25f, 130f, false, magPaint)
+    magPaint.strokeWidth = size * 0.13f
+    c.drawPoint(cx - size * 0.15f, cy - size * 0.11f, magPaint)
+    c.drawPoint(cx + size * 0.15f, cy - size * 0.11f, magPaint)
+}
+
 class SearchIconView(ctx: Context, private val color: Int) : View(ctx) {
     override fun onDraw(c: Canvas) {
         drawMagnifier(c, width / 2f, height / 2f, minOf(width, height) * 0.5f, color)
