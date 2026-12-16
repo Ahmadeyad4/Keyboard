@@ -426,6 +426,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code == 0 && mode == 0 && lang.hasCase && shift > 0 -> k.label.uppercase()
                 else -> k.label
             }
+            if (k.code <= WORD && k.code >= WORD - 2) {   // الاختصار الطويل ينقص بثلاث نقاط
+                sugPaint.color = colors.text; sugPaint.typeface = textPaint.typeface
+                sugPaint.textSize = rect.height() * 0.42f
+                val t = TextUtils.ellipsize(label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
+                val m = sugPaint.fontMetrics
+                c.drawText(t, rect.centerX() - sugPaint.measureText(t) / 2, rect.centerY() - (m.ascent + m.descent) / 2, sugPaint)
+                continue
+            }
             val small = k.code == SPACE || (k.code != 0 && k.label.length > 1 && k.label[0].code < 0x2000)
             val base = if (small) 0.30f else 0.42f
             textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)

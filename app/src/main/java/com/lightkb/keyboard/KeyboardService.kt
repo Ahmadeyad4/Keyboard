@@ -31,6 +31,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var themeSig = ""
     private var suggestion: ClipItem? = null   // آخر منسوخ لشريط اللصق
     private var suggestionAt = 0L
+    private val undoLabel = "↶ تراجع"
+    private var delRun = ""          // آخر شي انمسح
+    private var delAt = 0L
+    private var canUndo = false      // يطلع زر التراجع بعد مسح كلمة
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
@@ -85,6 +89,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val cap = Prefs.autoCap(this) && cls == InputType.TYPE_CLASS_TEXT &&
                 currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
         kv.startInput(mode, cap)
+        forgetDeleted()
         // المنسوخ يبقى معروض 3 دقايق
         if (System.currentTimeMillis() - suggestionAt > 180_000) suggestion = null
         kv.setSuggestion(suggestion)
@@ -92,6 +97,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onText(s: String) {
         val ic = currentInputConnection ?: return
+        forgetDeleted()
         if (s.length == 1 && !Words.isWordChar(s[0])) learnCurrent()
         // مسافتين = نقطة + مسافة (إذا مفعّلة بالإعدادات)
         if (s == " " && Prefs.doubleSpace(this)) {
@@ -126,11 +132,28 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
         super.onUpdateSelection(a, b, c, d, e, f)
-        if (::kv.isInitialized) kv.setWords(if (isPassword() || c != d) emptyList() else Words.suggest(this, currentWord()))
+        if (::kv.isInitialized) kv.setWords(wordBar(c != d))
+    }
+
+    private fun wordBar(selecting: Boolean): List<String> {
+        if (canUndo) return listOf(undoLabel)
+        if (selecting || isPassword()) return emptyList()
+        val w = currentWord()
+        if (w.isEmpty()) return emptyList()
+        val list = if (Prefs.sp(this).getBoolean("suggest", true)) Words.suggest(this, w) else emptyList()
+        val short = Words.shortcut(this, w) ?: return list
+        return (listOf(short) + list).take(3)
     }
 
     override fun onPickWord(w: String) {
         val ic = currentInputConnection ?: return
+        if (w == undoLabel) {
+            val back = delRun
+            forgetDeleted()
+            ic.commitText(back, 1)
+            return
+        }
+        forgetDeleted()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(currentWord().length, 0)
         ic.commitText("$w ", 1)
@@ -146,7 +169,23 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         super.onFinishInputView(finishingInput)
     }
 
-    override fun onDelete() { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+    private fun forgetDeleted() { delRun = ""; canUndo = false }
+
+    private fun remember(removed: String) {
+        val now = System.currentTimeMillis()
+        if (now - delAt > 1500) forgetDeleted()   // مسحة جديدة
+        delAt = now
+        if (!isPassword()) delRun = removed + delRun
+    }
+
+    override fun onDelete() {
+        val ic = currentInputConnection
+        if (ic != null && ic.getSelectedText(0).isNullOrEmpty()) {
+            val b = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+            if (b.isNotEmpty()) remember(b.substring(b.offsetByCodePoints(b.length, -1)))
+        }
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
 
     override fun onDeleteWord() {
         val ic = currentInputConnection ?: return
@@ -155,6 +194,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val t = before.toString().trimEnd()
         var keep = t.dropLastWhile { Words.isWordChar(it) }.length
         if (keep == t.length && keep > 0) keep--   // رمز أو رقم: نمسحه وحده
+        remember(before.substring(keep).toString())
+        canUndo = delRun.isNotEmpty()
         ic.deleteSurroundingText(before.length - keep, 0)
     }
 

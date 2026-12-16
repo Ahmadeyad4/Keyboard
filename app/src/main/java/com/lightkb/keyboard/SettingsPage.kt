@@ -323,6 +323,28 @@ class SettingsPage(
         sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }) { Prefs.setLongPressDelay(act, it) }
         switchRow(card, "حرف كبير تلقائياً", "بأول الحقل (للإنجليزي)", Prefs.autoCap(act)) { Prefs.setAutoCap(act, it) }
         switchRow(card, "نقطة بمسافتين", "مسافتين ورا حرف = نقطة ومسافة", Prefs.doubleSpace(act)) { Prefs.setDoubleSpace(act, it) }
+        switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
+            Prefs.sp(act).edit().putBoolean("suggest", it).apply()
+        }
+        card.addView(TextView(act).apply {
+            text = "✎ تعديل الاختصارات"
+            textSize = 16f
+            setTextColor(Colors(act).text)
+            setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(14))
+            setOnClickListener {
+                val input = android.widget.EditText(act).apply {
+                    setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
+                }
+                AlertDialog.Builder(act)
+                    .setTitle("سطر لكل اختصار: اختصار=النص")
+                    .setView(input)
+                    .setPositiveButton("حفظ") { _, _ ->
+                        Prefs.sp(act).edit().putString("shortcuts", input.text.toString()).apply()
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }
+        })
         switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
     }
 
