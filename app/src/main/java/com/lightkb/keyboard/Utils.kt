@@ -2,6 +2,9 @@ package com.lightkb.keyboard
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
 import kotlin.math.roundToInt
 import android.view.ViewGroup
 import java.io.InputStream
@@ -62,4 +65,26 @@ object Prefs {
     fun setLangMode(c: Context, v: Int) = sp(c).edit().putInt("langmode", v.coerceIn(0, 2)).apply()
     fun lang(c: Context) = sp(c).getInt("lang", 0)
     fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
+}
+
+private val magPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
+}
+
+/** أيقونة عدسة البحث مرسومة بالكود (بدون صور) بمركز cx,cy وحجم size */
+fun drawMagnifier(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    magPaint.color = color
+    magPaint.strokeWidth = size * 0.11f
+    val r = size * 0.30f
+    val ox = cx - size * 0.08f
+    val oy = cy - size * 0.08f
+    c.drawCircle(ox, oy, r, magPaint)
+    val d = r * 0.7071f
+    c.drawLine(ox + d, oy + d, cx + size * 0.38f, cy + size * 0.38f, magPaint)
+}
+
+class SearchIconView(ctx: Context, private val color: Int) : View(ctx) {
+    override fun onDraw(c: Canvas) {
+        drawMagnifier(c, width / 2f, height / 2f, minOf(width, height) * 0.5f, color)
+    }
 }

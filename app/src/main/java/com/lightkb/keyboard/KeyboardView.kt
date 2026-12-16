@@ -25,6 +25,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onGif()
         fun onSettings()
         fun onClipboard()
+        fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
+        fun onSearchSubmit(q: String)     // GIF: زر ⏎
+        fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF)
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
@@ -34,6 +37,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val SHIFT = -1; const val DEL = -2; const val ENTER = -3; const val SPACE = -4
         const val LANG = -5; const val EMOJI = -6; const val SYM = -7; const val ABC = -8
         const val GIF = -9; const val SETTINGS = -10; const val CLIP = -11
+        const val SEARCH = -12; const val SBAR = -13; const val SCLOSE = -14
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
@@ -59,6 +63,19 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
+
+    // وضع البحث: حروف الكيبورد تنكتب داخل شريط البحث بدل التطبيق
+    var searching = false
+        private set
+    private var searchKind = 0           // 1 إيموجي، 2 GIF
+    private val query = StringBuilder()
+    private var savedMode = 0
+    private var savedScroll = 0f
+    private var resCells: Array<String?> = emptyArray()
+    /** ارتفاع الكيبورد خارج البحث (تستخدمه لوحة GIF/الحافظة لتأخذ نفس الحجم) */
+    var normalHeight = 0
+        private set
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT }
     private var langIdx = Prefs.lang(ctx).coerceIn(0, Layouts.all.size - 1)
     private val lang get() = Layouts.all[langIdx]
 
@@ -90,15 +107,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var downY = 0f
     private var lastY = 0f
     private var pressedCell = -1
+    private var hSwipe = false
+    private var downX = 0f
     private var vt: VelocityTracker? = null
 
     private val repeat = object : Runnable {
-        override fun run() { l.onDelete(); hd.postDelayed(this, 45) }
+        override fun run() { doDelete(); hd.postDelayed(this, 45) }
     }
 
     init { build() }
 
     fun startInput(newMode: Int, capitalize: Boolean) {
+        searching = false; searchKind = 0
         mode = newMode
         shift = if (capitalize && lang.hasCase) 1 else 0
         rebuild()
@@ -118,10 +138,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         rows.clear()
         val max = lang.rows[0].size.toFloat()
         val toolbar = Row(listOf(Key("GIF", GIF, 2f), Key("📋", CLIP, 1f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
+        if (searching) {
+            // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
+            rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
+            if (searchKind == 1) rows += Row(emptyList(), true, 1.8f)
+        }
         when (mode) {
             0 -> {
-                rows += toolbar
-                if (Prefs.numRow(context)) rows += Row("1234567890".map { Key(it.toString()) }, true, 0.85f)
+                if (!searching) rows += toolbar
+                if (Prefs.numRow(context) && !searching) rows += Row("1234567890".map { Key(it.toString()) }, true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
                 val r3 = lang.rows[2].map { Key(it) }
@@ -136,7 +161,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 rows += bottom(max, Key("?123", SYM, 1.5f))
             }
             1 -> {
-                rows += toolbar
+                if (!searching) rows += toolbar
                 rows += Row("1234567890".map { Key(it.toString()) }, true, 1f)
                 rows += Row("@#$%&-+()/".map { Key(it.toString()) }, true, 1f)
                 rows += Row("*\"':;!?،؟".map { Key(it.toString()) } + Key("⌫", DEL), true, 1f)
@@ -144,7 +169,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             else -> {
                 try { Emoji.load(context) } catch (e: Exception) { }
-                rows += Row(Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
+                rows += Row(listOf(Key("🔍", SEARCH, 1.2f)) + Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
                 rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
                     listOf(Key("ABC", ABC, 2f), Key(spaceLabel(), SPACE, 5f), Key("⌫", DEL, 2f)),
@@ -171,15 +196,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val keys = ArrayList<Key>()
         keys += first
         if (globe) keys += Key("🌐", LANG)
-        keys += Key("😊", EMOJI)
-        keys += Key(spaceLabel(), SPACE, max - if (globe) 6f else 5f)
+        if (!searching) keys += Key("😊", EMOJI)
+        val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (!searching) 1f else 0f)
+        keys += Key(spaceLabel(), SPACE, max - used)
         keys += Key(".")
         keys += Key("⏎", ENTER, 1.5f)
         return Row(keys, true, 1f)
     }
 
     private fun layoutKeys(w: Float) {
-        val unit = context.dp(46) * Prefs.scale(context)
+        val unit = context.dp(46) * Prefs.scale(context) * (if (searching) 0.9f else 1f)
         val maxCols = lang.rows[0].size.toFloat()
         var y = padTop
         for (row in rows) {
@@ -200,14 +226,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         totalH = y + padTop
         val cols = Prefs.emojiCols(context)
-        if (mode == 2) Emoji.layout(cols)
+        if (gridOn()) Emoji.layout(cols)
         cellW = w / cols
         cellH = unit * Prefs.emoji(context)
         scrollY = scrollY.coerceIn(0f, maxScroll())
     }
 
     private fun maxScroll(): Float {
-        val totalRows = Emoji.cells.size / Emoji.cols
+        val totalRows = (gCells().size + Emoji.cols - 1) / Emoji.cols
         return maxOf(0f, totalRows * cellH - gridRect.height())
     }
 
@@ -221,6 +247,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
         layoutKeys(w.toFloat())
+        if (!searching) normalHeight = totalH.toInt()
         setMeasuredDimension(w, totalH.toInt())
     }
 
@@ -238,6 +265,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         for (row in rows) for (k in row.keys) {
             if (k.label.isEmpty()) continue
             rect.set(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap)
+            if (k.code == SBAR) { drawSearchBar(c); continue }
             keyPaint.color = when {
                 k === pressed -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
@@ -247,6 +275,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 else -> colors.key
             }
             c.drawRoundRect(rect, radius, radius, keyPaint)
+            if (k.code == SEARCH) {
+                drawMagnifier(c, rect.centerX(), rect.centerY(), rect.height() * 0.6f, colors.text)
+                continue
+            }
 
             val label = when {
                 k.code == SHIFT -> when (shift) { 0 -> "⇧"; 1 -> "⬆"; else -> "⇪" }
@@ -267,7 +299,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 c.drawText(hint, rect.left + rect.width() * 0.10f, rect.top + rect.height() * 0.07f - hm.ascent, hintPaint)
             }
         }
-        if (mode == 2) drawGrid(c)
+        if (gridOn()) drawGrid(c)
         if (popupKey != null) drawPopup(c)
     }
 
@@ -355,9 +387,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun drawGrid(c: Canvas) {
-        val cells = Emoji.cells
+        val cells = gCells()
         c.save()
         c.clipRect(gridRect)
+        if (searching && cells.isEmpty()) {
+            // رسالة داخل منطقة النتائج
+            textPaint.textSize = minOf(gridRect.height() * 0.2f, context.dp(16).toFloat())
+            val m = textPaint.fontMetrics
+            val msg = if (query.isEmpty()) "اكتب كلمة للبحث (عربي أو English)" else "ما لقيت نتائج"
+            c.drawText(msg, gridRect.centerX(), gridRect.centerY() - (m.ascent + m.descent) / 2, textPaint)
+            c.restore()
+            return
+        }
         textPaint.textSize = minOf(cellW, cellH) * 0.62f
         val fm = textPaint.fontMetrics
         val first = (scrollY / cellH).toInt()
@@ -387,16 +428,17 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val col = (x / cellW).toInt().coerceIn(0, Emoji.cols - 1)
         val row = ((y - gridRect.top + scrollY) / cellH).toInt()
         val i = row * Emoji.cols + col
-        return if (i in Emoji.cells.indices && Emoji.cells[i] != null) i else -1
+        val cs = gCells()
+        return if (i in cs.indices && cs[i] != null) i else -1
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        // ---- شبكة الإيموجي: سحب عمودي أو ضغط ----
-        if (mode == 2 && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
+        // ---- شبكة الإيموجي: سحب عمودي، سحب أفقي لتبديل المجموعة، أو ضغط ----
+        if (gridOn() && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    gridDrag = true; moved = false
-                    downY = e.y; lastY = e.y
+                    gridDrag = true; moved = false; hSwipe = false
+                    downY = e.y; lastY = e.y; downX = e.x
                     scroller.forceFinished(true)
                     vt?.recycle(); vt = VelocityTracker.obtain(); vt?.addMovement(e)
                     pressedCell = cellAt(e.x, e.y)
@@ -404,7 +446,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     vt?.addMovement(e)
-                    if (!moved && abs(e.y - downY) > slop) { moved = true; pressedCell = -1 }
+                    if (!moved && !hSwipe) {
+                        val dx = e.x - downX
+                        val dy = e.y - downY
+                        if (!searching && abs(dx) > slop && abs(dx) > abs(dy)) {
+                            hSwipe = true; pressedCell = -1        // سحب أفقي = تبديل المجموعة
+                        } else if (abs(dy) > slop) {
+                            moved = true; pressedCell = -1
+                        }
+                    }
                     if (moved) {
                         scrollY = (scrollY + (lastY - e.y)).coerceIn(0f, maxScroll())
                         lastY = e.y
@@ -413,11 +463,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
                 MotionEvent.ACTION_UP -> {
                     vt?.addMovement(e)
-                    if (!moved) {
+                    if (hSwipe) {
+                        vt?.computeCurrentVelocity(1000)
+                        val dx = e.x - downX
+                        val vx = vt?.xVelocity ?: 0f
+                        if (abs(dx) > context.dp(48) || abs(vx) > 900f) swipeCat(if (dx < 0) 1 else -1)
+                    } else if (!moved) {
                         val i = cellAt(e.x, e.y)
                         if (i >= 0) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            Emoji.cells[i]?.let { l.onText(it) }
+                            gCells()[i]?.let { l.onText(it) }
                         }
                     } else {
                         vt?.computeCurrentVelocity(1000)
@@ -437,7 +492,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 pressed = hit(e.x, e.y)
                 pressed?.let {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    if (it.code == DEL) { l.onDelete(); hd.postDelayed(repeat, 400) }
+                    if (it.code == DEL) { doDelete(); hd.postDelayed(repeat, 400) }
                 }
                 armLongPress(pressed)
                 spaceTrack = pressed?.code == SPACE && langMode != 2; spaceSwiped = false; swipeX = e.x
@@ -473,7 +528,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 if (pk != null) {
                     val sel = popupSel
                     if (sel >= 0) {
-                        l.onText(popupAlts[sel])
+                        emit(popupAlts[sel])
                         if (shift == 1) shift = 0
                     } else fire(pk)   // ما حرّك إصبعه: يكتب الحرف العادي
                     clearPopup()
@@ -491,7 +546,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun endGridDrag() {
-        gridDrag = false; pressedCell = -1
+        gridDrag = false; hSwipe = false; pressedCell = -1
         vt?.recycle(); vt = null
         invalidate()
     }
@@ -503,15 +558,111 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         postInvalidateOnAnimation()
     }
 
+    // ---------- البحث ----------
+    private fun gridOn() = mode == 2 || (searching && searchKind == 1)
+
+    private fun gCells(): Array<String?> = if (searching) resCells else Emoji.cells
+
+    /** يكتب بالتطبيق، أو بشريط البحث إذا كنا بوضع البحث */
+    private fun emit(s: String) {
+        if (!searching) { l.onText(s); return }
+        if (s.isBlank() && (query.isEmpty() || query.endsWith(' '))) return
+        query.append(s)
+        onQuery()
+    }
+
+    private fun doDelete() {
+        if (!searching) { l.onDelete(); return }
+        if (query.isNotEmpty()) {
+            query.delete(query.offsetByCodePoints(query.length, -1), query.length)
+            onQuery()
+        }
+    }
+
+    private fun onQuery() {
+        val q = query.toString()
+        if (searchKind == 1) {
+            val r = EmojiSearch.search(q)
+            resCells = Array(r.size) { r[it] }
+            scroller.forceFinished(true)
+            scrollY = 0f
+        } else {
+            l.onSearchQuery(q)
+        }
+        invalidate()
+    }
+
+    private fun searchSubmit() {
+        if (searchKind == 2) l.onSearchSubmit(query.toString())
+    }
+
+    /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF) */
+    fun beginSearch(kind: Int) {
+        if (!searching) { savedMode = mode; savedScroll = scrollY }
+        searching = true; searchKind = kind
+        query.setLength(0); resCells = emptyArray(); scrollY = 0f
+        scroller.forceFinished(true)
+        if (kind == 1) try { Emoji.load(context) } catch (e: Exception) { }
+        mode = 0; shift = 0
+        rebuild()
+    }
+
+    fun endSearch() {
+        if (!searching) return
+        searching = false; searchKind = 0
+        query.setLength(0); resCells = emptyArray()
+        mode = savedMode
+        scrollY = savedScroll
+        rebuild()
+    }
+
+    private fun closeSearch() {
+        val k = searchKind
+        endSearch()
+        l.onSearchClosed(k)
+    }
+
+    /** تبديل المجموعة بالسحب الأفقي: يسار = التالية، يمين = السابقة (نفس ترتيب التبويبات) */
+    private fun swipeCat(dir: Int) {
+        val t = curCat() + dir
+        if (t in 0 until Emoji.tabs.size) {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            jumpTo(t)
+        }
+    }
+
+    private fun drawSearchBar(c: Canvas) {
+        keyPaint.color = colors.key
+        c.drawRoundRect(rect, radius * 1.6f, radius * 1.6f, keyPaint)
+        val h = rect.height()
+        drawMagnifier(c, rect.left + h * 0.6f, rect.centerY(), h * 0.5f, colors.text)
+        val left = rect.left + h * 1.05f
+        val avail = rect.right - h * 0.4f - left
+        barPaint.textSize = h * 0.42f
+        var s = query.toString()
+        if (s.isEmpty()) {
+            barPaint.color = (colors.text and 0x00FFFFFF) or (0x80 shl 24)
+            s = if (searchKind == 2) "ابحث عن GIF…" else "ابحث عن إيموجي…"
+        } else {
+            barPaint.color = colors.text
+            while (s.length > 1 && barPaint.measureText(s) > avail) s = s.substring(1)
+        }
+        val fm = barPaint.fontMetrics
+        c.drawText(s, left, rect.centerY() - (fm.ascent + fm.descent) / 2, barPaint)
+    }
+
     private fun fire(k: Key) {
         when (k.code) {
             0 -> {
                 val t = if (mode == 0 && lang.hasCase && shift > 0) k.label.uppercase() else k.label
-                l.onText(t)
+                emit(t)
                 if (shift == 1) { shift = 0; invalidate() }
             }
-            SPACE -> l.onText(" ")
-            ENTER -> l.onEnter()
+            SPACE -> emit(" ")
+            ENTER -> if (searching) searchSubmit() else l.onEnter()
+            SEARCH -> beginSearch(1)
+            SCLOSE -> closeSearch()
+            SBAR -> { }
             SHIFT -> {
                 val now = SystemClock.uptimeMillis()
                 shift = when (shift) {

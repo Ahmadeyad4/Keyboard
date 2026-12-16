@@ -19,7 +19,8 @@ import java.net.URLEncoder
 class GifPanel(
     ctx: Context,
     private val onBack: () -> Unit,
-    private val onPick: (String) -> Unit
+    private val onPick: (String) -> Unit,
+    private val onSearch: () -> Unit
 ) : LinearLayout(ctx) {
 
     private val c = Colors(ctx.isNight())
@@ -30,12 +31,18 @@ class GifPanel(
     private val ui = Handler(Looper.getMainLooper())
     private var token = 0
     private var loaded = false
+    private val scroll = ScrollView(ctx)
+    private var pending: String? = null
+    private val debounce = Runnable { load(pending) }
 
     init {
         orientation = VERTICAL
         setBackgroundColor(c.bg)
         val bar = LinearLayout(ctx)
         bar.addView(chip("ABC") { onBack() })
+        // أيقونة البحث بالأعلى
+        bar.addView(SearchIconView(ctx, c.text).apply { setOnClickListener { onSearch() } },
+            LayoutParams(ctx.dp(44), MATCH))
         val chips = LinearLayout(ctx)
         val cats = listOf<Pair<String, String?>>(
             "🔥" to null, "❤️" to "love", "😂" to "funny", "😢" to "sad",
@@ -49,7 +56,8 @@ class GifPanel(
         })
         addView(bar, LayoutParams(MATCH, ctx.dp(44)))
         addView(msg, LayoutParams(MATCH, WRAP))
-        addView(ScrollView(ctx).apply { addView(grid) }, LayoutParams(MATCH, 0, 1f))
+        scroll.addView(grid)
+        addView(scroll, LayoutParams(MATCH, 0, 1f))
     }
 
     private fun chip(t: String, f: () -> Unit) = TextView(context).apply {
@@ -60,6 +68,13 @@ class GifPanel(
 
     fun ensureLoaded() { if (!loaded) { loaded = true; load(null) } }
 
+    /** بحث GIF: مع تأخير بسيط حتى ما نرسل طلب لكل حرف. now=true عند ضغط ⏎ */
+    fun search(q: String, now: Boolean = false) {
+        pending = q.trim().ifEmpty { null }
+        ui.removeCallbacks(debounce)
+        if (now) debounce.run() else ui.postDelayed(debounce, 450)
+    }
+
     private fun say(t: String?) {
         msg.text = t ?: ""
         msg.visibility = if (t == null) GONE else VISIBLE
@@ -68,6 +83,7 @@ class GifPanel(
     private fun load(q: String?) {
         val my = ++token
         grid.removeAllViews()
+        scroll.scrollTo(0, 0)
         if (BuildConfig.GIPHY_KEY.isEmpty()) {
             say("ضع مفتاح GIPHY_KEY بالمشروع حتى تشتغل الـ GIF (انظر README)")
             return
@@ -75,8 +91,9 @@ class GifPanel(
         say("جاري التحميل…")
         Thread {
             try {
-                val path = if (q == null) "trending?" else "search?q=${URLEncoder.encode(q, "UTF-8")}&"
-                val url = "https://api.giphy.com/v1/gifs/${path}api_key=${BuildConfig.GIPHY_KEY}&limit=12&rating=g"
+                val ar = q != null && q.any { it.code in 0x0600..0x06FF }
+                val path = if (q == null) "trending?" else "search?q=${URLEncoder.encode(q, "UTF-8")}&${if (ar) "lang=ar&" else ""}"
+                val url = "https://api.giphy.com/v1/gifs/${path}api_key=${BuildConfig.GIPHY_KEY}&limit=18&rating=g"
                 val data = JSONObject(openUrl(url).bufferedReader().use { it.readText() }).getJSONArray("data")
                 ui.post { if (my == token) say(null) }
                 for (i in 0 until data.length()) {

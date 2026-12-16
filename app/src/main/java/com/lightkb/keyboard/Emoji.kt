@@ -22,6 +22,9 @@ object Emoji {
     private var groups: List<List<String>> = emptyList()
     private var loaded = false
 
+    /** كل الإيموجي المحمّل (للبحث) */
+    fun allEmoji(): List<String> = groups.flatten()
+
     @Suppress("UNUSED_PARAMETER")
     fun load(ctx: Context) {
         if (loaded) return

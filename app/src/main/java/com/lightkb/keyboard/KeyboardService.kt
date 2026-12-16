@@ -42,7 +42,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreateInputView(): View {
         kv = KeyboardView(this, this)
-        gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) })
+        gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) }, onSearch = { startGifSearch() })
         settings = SettingsPanel(this, onBack = { closeSettings() }, onPreview = { emoji ->
             // الكيبورد الحقيقي هو المعاينة: حروف أو شبكة إيموجي حسب الشريط اللي تحركه
             kv.mode = if (emoji) 2 else 0
@@ -54,12 +54,13 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         clip.visibility = View.GONE
         val stack = FrameLayout(this).apply {
             addView(kv, FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(gif); addView(clip)
+            addView(clip)
         }
         // الإعدادات فوق، والكيبورد تحتها يبقى ظاهر ويتغيّر مباشرة
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(settings, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(gif, LinearLayout.LayoutParams(MATCH, WRAP))   // فوق الكيبورد حتى يظهر مع بحث الـ GIF
             addView(stack, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
@@ -95,6 +96,18 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onSettings() = openSettings()
     override fun onClipboard() = showPanel(clip)
 
+    // ---------- بحث GIF: لوحة الـ GIF فوق + الكيبورد بوضع البحث تحتها ----------
+    private fun startGifSearch() {
+        gif.layoutParams = LinearLayout.LayoutParams(MATCH, dp(150))
+        gif.visibility = View.VISIBLE
+        kv.visibility = View.VISIBLE
+        kv.beginSearch(2)
+    }
+
+    override fun onSearchQuery(q: String) { gif.search(q) }
+    override fun onSearchSubmit(q: String) { gif.search(q, now = true) }
+    override fun onSearchClosed(kind: Int) { if (kind == 2) showPanel(gif) }
+
     private var modeBeforeSettings = 0
 
     private fun openSettings() {
@@ -113,8 +126,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** يعرض لوحة (GIF / حافظة) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
     private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
+        if (kv.searching) kv.endSearch()   // أي تبديل لوحة ينهي البحث
         if (p != null && kv.visibility == View.VISIBLE) {
-            p.layoutParams = FrameLayout.LayoutParams(MATCH, maxOf(kv.height, minH))
+            val h = maxOf(kv.normalHeight, minH)
+            p.layoutParams = if (p === gif) LinearLayout.LayoutParams(MATCH, h) else FrameLayout.LayoutParams(MATCH, h)
         }
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
         settings.visibility = View.GONE
