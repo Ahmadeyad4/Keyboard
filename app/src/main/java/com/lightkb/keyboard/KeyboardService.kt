@@ -18,6 +18,8 @@ import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import java.io.File
+import java.net.URLEncoder
+import org.json.JSONArray
 
 class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
@@ -137,6 +139,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onSearchQuery(q: String) { gif.search(q) }
     override fun onSearchSubmit(kind: Int, q: String) {
         if (kind == 2) { gif.search(q, now = true); return }
+        if (kind == 5) { translate(q); return }
         if (kind == 3 || kind == 4) {
             val name = q.trim()
             if (name.isEmpty()) return
@@ -145,6 +148,34 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             cb?.invoke(name)
             showPanel(clip)
         }
+    }
+
+    // ---------- الترجمة: النص يروح لخدمة ترجمة Google والنتيجة تنكتب بالتطبيق ----------
+    private var translating = false
+
+    private fun translate(q: String) {
+        val text = q.trim()
+        if (text.isEmpty() || translating) return
+        val to = kv.targetLang
+        val target = currentInputConnection ?: return
+        translating = true
+        toast("جاري الترجمة…")
+        Thread {
+            val result = try {
+                val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t" +
+                        "&tl=" + to + "&q=" + URLEncoder.encode(text, "UTF-8")
+                val parts = JSONArray(openUrl(url).bufferedReader().use { it.readText() }).getJSONArray(0)
+                (0 until parts.length()).joinToString("") { parts.getJSONArray(it).getString(0) }
+            } catch (e: Exception) { null }
+            ui.post {
+                translating = false
+                if (result.isNullOrEmpty()) toast("تعذرت الترجمة، تأكد من الإنترنت")
+                else if (currentInputConnection === target && kv.searching) {   // إذا ما طلع من الترجمة أو الحقل
+                    target.commitText(result, 1)
+                    kv.clearQuery(q)
+                }
+            }
+        }.start()
     }
 
     override fun onSearchClosed(kind: Int) {

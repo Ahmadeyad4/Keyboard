@@ -46,6 +46,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val SEARCH = -12; const val SBAR = -13; const val SCLOSE = -14
         const val SUGGEST = -15; const val SUGCLOSE = -16
         const val SYM2 = -17
+        const val TRANSLATE = -18; const val TPICK = -19
+        const val TLANG = -50   // أزرار لغات الترجمة: TLANG - رقم اللغة
+        val TR_LANGS = listOf(
+            "ar" to "العربية", "en" to "English", "fa" to "فارسی", "tr" to "Türkçe", "ckb" to "کوردی",
+            "fr" to "Français", "de" to "Deutsch", "es" to "Español", "ru" to "Русский", "hi" to "हिन्दी"
+        )
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
@@ -73,6 +79,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var suggestion: ClipItem? = null
     private var thumb: Bitmap? = null
     private val sugPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+
+    private var picking = false   // قائمة لغات الترجمة مفتوحة
+    val targetLang: String get() = Prefs.sp(context).getString("tr_to", "en") ?: "en"
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي، 3 رموز إضافية
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
@@ -222,6 +231,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
             if (searchKind == 1) rows += Row(emptyList(), true, 1.8f)
+            if (searchKind == 5) {
+                val name = TR_LANGS.firstOrNull { it.first == targetLang }?.second ?: targetLang
+                rows += Row(listOf(Key("الترجمة إلى: $name ▾", TPICK)), true, 0.75f)
+                if (picking) TR_LANGS.indices.chunked(5).forEach { line ->
+                    rows += Row(line.map { Key(TR_LANGS[it].second, TLANG - it) }, true, 0.75f)
+                }
+            }
         }
         when (mode) {
             0 -> {
@@ -366,6 +382,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
             keyPaint.color = when {
                 k === pressed -> colors.pressed
+                k.code <= TLANG && k.code > TLANG - TR_LANGS.size && TR_LANGS[TLANG - k.code].first == targetLang -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
                 k.code <= CAT && CAT - k.code == cat -> colors.pressed
                 k.code != 0 && k.code != SPACE && k.code > CAT -> colors.special
@@ -671,7 +688,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (!searching) { l.onText(s); dismissSuggestion(); return }   // بدأ يكتب: يختفي الشريط
         if (s.isBlank() && (query.isEmpty() || query.endsWith(' '))) return
         if (searchKind == 3 && query.length >= 30) return
-        if (searchKind == 4 && query.length >= 500) return
+        if ((searchKind == 4 || searchKind == 5) && query.length >= 500) return
         query.append(s)
         onQuery()
     }
@@ -697,6 +714,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         invalidate()
     }
 
+    /** يفرّغ شريط الكتابة بعد نجاح الترجمة */
+    fun clearQuery(sent: String) {
+        if (searching && searchKind == 5 && query.toString() == sent) { query.setLength(0); invalidate() }
+    }
+
     private fun searchSubmit() {
         if (searchKind >= 2) l.onSearchSubmit(searchKind, query.toString())
     }
@@ -704,7 +726,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF)، 3 = كتابة اسم قائمة، 4 = كتابة ملاحظة (بالحافظة) */
     fun beginSearch(kind: Int, initial: String = "") {
         if (!searching) { savedMode = mode; savedScroll = scrollY }
-        searching = true; searchKind = kind
+        searching = true; searchKind = kind; picking = false
         query.setLength(0); resCells = emptyArray(); scrollY = 0f
         if (initial.isNotEmpty()) query.append(initial)
         scroller.forceFinished(true)
@@ -748,7 +770,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         var s = query.toString()
         if (s.isEmpty()) {
             barPaint.color = (colors.text and 0x00FFFFFF) or (0x80 shl 24)
-            s = when (searchKind) { 2 -> "ابحث عن GIF…"; 3 -> "اسم القائمة…"; 4 -> "اكتب الملاحظة…"; else -> "ابحث عن إيموجي…" }
+            s = when (searchKind) { 2 -> "ابحث عن GIF…"; 3 -> "اسم القائمة…"; 4 -> "اكتب الملاحظة…"; 5 -> "اكتب هنا واضغط ⏎ للترجمة"; else -> "ابحث عن إيموجي…" }
         } else {
             barPaint.color = colors.text
             while (s.length > 1 && barPaint.measureText(s) > avail) s = s.substring(1)
@@ -811,6 +833,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             SBAR -> { }
             SUGGEST -> suggestion?.let { l.onPasteSuggestion(it) }
             SUGCLOSE -> dismissSuggestion()
+            TRANSLATE -> beginSearch(5)
+            TPICK -> { picking = !picking; rebuild() }
             SHIFT -> {
                 val now = SystemClock.uptimeMillis()
                 shift = when (shift) {
@@ -830,6 +854,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             SETTINGS -> l.onSettings()
             CLIP -> l.onClipboard()
             else -> if (k.code <= CAT) jumpTo(CAT - k.code)
+                    else if (k.code <= TLANG && k.code > TLANG - TR_LANGS.size) {
+                        Prefs.sp(context).edit().putString("tr_to", TR_LANGS[TLANG - k.code].first).apply()
+                        picking = false
+                        rebuild()
+                    }
         }
     }
 
