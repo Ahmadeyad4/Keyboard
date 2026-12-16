@@ -21,12 +21,11 @@ class SettingsPanel(
 ) : LinearLayout(ctx) {
 
     private val c = Colors(ctx.isNight())
-    private val body = SizeSettingsView(
-        ctx, onChange = onPreview, tabsInside = false, pagesHeight = ctx.dp(160), withPreview = false
-    )
+    private val body = SizeSettingsView(ctx, onChange = onPreview, keyboardMode = true)
 
     init {
         orientation = VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
         setBackgroundColor(c.bg)
 
         // ---- الشريط العلوي: رجوع للكتابة + التبويبات + تحديث ----

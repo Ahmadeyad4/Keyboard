@@ -2,16 +2,15 @@ package com.lightkb.keyboard
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.inputmethod.InputMethodManager
-import android.graphics.drawable.GradientDrawable
 import android.view.View
-import android.widget.Button
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,62 +19,73 @@ import android.widget.TextView
 class SettingsActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
-    private lateinit var updBtn: Button
+    private lateinit var updBtn: TextView
     private var pending: Updater.Info? = null
     private var busy = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        val c = Colors(isNight())
+        val list = ListUi(this, c, false)
         val pad = dp(16)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad * 2, pad, pad)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(pad, pad * 2, pad, pad * 2)
+            setBackgroundColor(c.page)
         }
-        fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
 
-        root.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 26f })
-        section(root, "التفعيل")
-        root.addView(btn("1) تفعيل الكيبورد") {
+        root.addView(TextView(this).apply {
+            text = getString(R.string.app_name); textSize = 26f; setTextColor(c.text)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), 0, dp(8), 0)
+        })
+
+        // ---- التفعيل ----
+        root.addView(list.header("التفعيل"))
+        val act = list.card()
+        list.add(act, list.row("تفعيل الكيبورد", "افتح إعدادات لوحات المفاتيح وفعّله", list.chevron()) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        })
-        root.addView(btn("2) اختيار الكيبورد") {
+        }.view)
+        list.add(act, list.row("اختيار الكيبورد", "اجعله لوحة المفاتيح الحالية", list.chevron()) {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        })
-        // نفس لوحة المسنن اللي داخل الكيبورد (كود واحد)
-        section(root, "إعدادات الكيبورد")
-        root.addView(card(SizeSettingsView(this)))
+        }.view)
+        root.addView(act)
+
+        // ---- الإعدادات: نفس الكود اللي بلوحة المسنن داخل الكيبورد ----
+        root.addView(SizeSettingsView(this))
 
         // ---- التحديث ----
-        section(root, "التحديث")
-        root.addView(TextView(this).apply {
-            text = "الإصدار الحالي: ${BuildConfig.VERSION_NAME}"; textSize = 16f
-            setPadding(0, 0, 0, dp(4))
-        })
-        updBtn = btn("🔄 التحقق من التحديث") { onUpdateClick() }
-        status = TextView(this)
-        root.addView(updBtn)
+        root.addView(list.header("التحديث"))
+        val upd = list.card()
+        val ur = list.row("التحقق من التحديث", "الإصدار الحالي: ${BuildConfig.VERSION_NAME}", list.chevron()) {
+            onUpdateClick()
+        }
+        updBtn = ur.title
+        list.add(upd, ur.view)
+        root.addView(upd)
+        status = TextView(this).apply {
+            textSize = 13f; setTextColor(c.sub); setPadding(dp(8), dp(8), dp(8), 0)
+        }
         root.addView(status)
 
-        section(root, "جرّب الكيبورد")
-        root.addView(EditText(this).apply { hint = "جرّب الكيبورد هنا" })
-        setContentView(ScrollView(this).apply { addView(root) })
+        // ---- تجربة الكيبورد ----
+        root.addView(list.header("جرّب الكيبورد"))
+        val test = list.card()
+        test.addView(EditText(this).apply {
+            hint = "جرّب الكيبورد هنا"
+            setTextColor(c.text); setHintTextColor(c.sub)
+            background = null
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        })
+        root.addView(test)
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(c.page)
+            addView(root)
+        })
 
         if (intent.getBooleanExtra("check", false)) onUpdateClick()
-    }
-
-    private fun section(root: LinearLayout, title: String) {
-        root.addView(TextView(this).apply {
-            text = title; textSize = 14f; setTextColor(0xFF6B7280.toInt())
-            setPadding(0, dp(20), 0, dp(6))
-        })
-    }
-
-    private fun card(v: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            setColor(Colors(isNight()).bg); cornerRadius = dp(14).toFloat()
-        }
-        addView(v)
     }
 
     private fun onUpdateClick() {

@@ -30,6 +30,12 @@ class Colors(night: Boolean) {
     val special = if (night) 0xFF2A2B2F.toInt() else 0xFFCDD1D6.toInt()
     val pressed = if (night) 0xFF5A5C63.toInt() else 0xFFB0B6BE.toInt()
     val text = if (night) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+    // ألوان شكل القائمة (بطاقات + فواصل) بنفس روح إعدادات سامسونغ
+    val page = if (night) 0xFF0F0F12.toInt() else 0xFFF1F1F6.toInt()
+    val card = if (night) 0xFF232328.toInt() else 0xFFFCFCFC.toInt()
+    val divider = if (night) 0xFF3A3A40.toInt() else 0xFFE2E2E6.toInt()
+    val accent = if (night) 0xFFB8A9FF.toInt() else 0xFF5B48C9.toInt()
+    val sub = if (night) 0xFFA0A0A8.toInt() else 0xFF6B6B73.toInt()
 }
 
 object Prefs {
