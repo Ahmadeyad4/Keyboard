@@ -127,6 +127,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var popupAlts: List<String> = emptyList()
     private var popupSel = -1
     private var popupCellW = 0f
+    private var popupFlip = false      // البدائل تمتد لليسار (الزر قريب من الحافة اليمنى)
+    private var popupMoved = false
+    private var touchX = 0f
+    private var touchY = 0f
+    private var popupX = 0f
+    private var popupY = 0f
     private val popupRect = RectF()
     private val longPress = Runnable { startPopup() }
     private val settingsHold = Runnable {
@@ -476,7 +482,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         // الأرقام: الضغط المطوّل يعطي اللغة الثانية دائماً (بصفحة الحروف وصفحة الرموز)
         Layouts.otherDigit(k.label)?.let { return listOf(it) }
         if (mode != 0 || !lpEnabled) return emptyList()
-        val s = lang.alts[k.label] ?: return emptyList()
+        val s = Prefs.alts(context, lang, k.label)
         val up = lang.hasCase && shift > 0
         return s.map { if (up) it.toString().uppercase() else it.toString() }
     }
@@ -488,7 +494,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (!hintsOn || k.code != 0) return null
         Layouts.otherDigit(k.label)?.let { return it }
         if (!lpEnabled || mode != 0) return null
-        val a = lang.alts[k.label] ?: return null
+        val a = Prefs.alts(context, lang, k.label)
         if (a.isEmpty()) return null
         val up = lang.hasCase && shift > 0
         val sb = StringBuilder()
@@ -512,10 +518,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (a.isEmpty()) return
         val unit = context.dp(46) * Prefs.scale(context)
         // الرقم عنده خيار واحد: يكون محدد جاهز، فيكفي ترفع إصبعك
-        popupKey = k; popupAlts = a; popupSel = if (Layouts.otherDigit(k.label) != null) 0 else -1
+        popupKey = k; popupAlts = a; popupSel = 0   // البديل الأول محدد جاهز: يكفي ترفع إصبعك
+        popupMoved = false; popupX = touchX; popupY = touchY
         popupCellW = minOf(maxOf(k.r.width(), context.dp(40).toFloat()), contentW / a.size.toFloat())
         val w = popupCellW * a.size
-        val left = (k.r.centerX() - w / 2).coerceIn(x0, maxOf(x0, x0 + contentW - w))
+        // الخلية الأولى فوق الزر نفسه، والباقي يمتد لليمين أو لليسار حسب المكان
+        val start = k.r.centerX() - popupCellW / 2
+        popupFlip = start + w > x0 + contentW
+        val left = (if (popupFlip) start + popupCellW - w else start).coerceIn(x0, maxOf(x0, x0 + contentW - w))
         val top = maxOf(0f, k.r.top - unit - gap)
         popupRect.set(left, top, left + w, top + unit)
         Feedback.tap(this)
@@ -524,9 +534,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun popupSelect(x: Float, y: Float) {
         val k = popupKey ?: return
-        val sel = if (Layouts.otherDigit(k.label) != null) (if (y > k.r.bottom) -1 else 0)   // سحب للأسفل = إلغاء
-        else if (k.r.contains(x, y) || y > k.r.bottom) -1
-        else ((x - popupRect.left) / popupCellW).toInt().coerceIn(0, popupAlts.size - 1)
+        // رجفة الإصبع الخفيفة ما تغيّر الاختيار
+        if (!popupMoved && abs(x - popupX) < context.dp(10) && abs(y - popupY) < context.dp(10)) return
+        popupMoved = true
+        val cell = ((x - popupRect.left) / popupCellW).toInt().coerceIn(0, popupAlts.size - 1)
+        val sel = if (y > k.r.bottom) -1   // سحب للأسفل = الحرف الأصلي
+        else if (popupFlip) popupAlts.size - 1 - cell else cell
         if (sel != popupSel) { popupSel = sel; invalidate() }
     }
 
@@ -551,7 +564,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         textPaint.textSize = minOf(popupRect.height() * 0.45f * fs, popupRect.height() * 0.8f)
         val fm = textPaint.fontMetrics
         for ((i, t) in popupAlts.withIndex()) {
-            val l0 = popupRect.left + i * popupCellW
+            val l0 = popupRect.left + (if (popupFlip) popupAlts.size - 1 - i else i) * popupCellW
             if (i == popupSel) {
                 rect.set(l0 + gap, popupRect.top + gap, l0 + popupCellW - gap, popupRect.bottom - gap)
                 keyPaint.color = colors.pressed
@@ -608,6 +621,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        touchX = e.x; touchY = e.y
         // ---- شبكة الإيموجي: سحب عمودي، سحب أفقي لتبديل المجموعة، أو ضغط ----
         if (gridOn() && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
             when (e.actionMasked) {
@@ -724,7 +738,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     if (sel >= 0) {
                         emit(popupAlts[sel])
                         if (shift == 1) shift = 0
-                    } else fire(pk)   // ما حرّك إصبعه: يكتب الحرف العادي
+                    } else fire(pk)   // سحب للأسفل: يكتب الحرف العادي
                     clearPopup()
                 } else if (k != null && k.code != DEL) fire(k)
                 invalidate()

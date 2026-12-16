@@ -81,6 +81,13 @@ object Prefs {
     /** الضغط المطوّل على الحرف لإظهار البدائل (شغّال افتراضياً) */
     fun longPress(c: Context) = getB(c, "longpress", true)
     fun setLongPress(c: Context, v: Boolean) = putB(c, "longpress", v)
+    /** الحروف البديلة لمفتاح (بعد تعديل المستخدم)، أولها هو اللي ينكتب بالضغط المطوّل */
+    fun alts(c: Context, lang: Layouts.Lang, key: String): String =
+        sp(c).getString("alts_${lang.name}_$key", null) ?: lang.alts[key] ?: ""
+    fun setAlts(c: Context, lang: Layouts.Lang, key: String, v: String) =
+        sp(c).edit().putString("alts_${lang.name}_$key", v).apply()
+    fun resetAlts(c: Context, lang: Layouts.Lang, key: String) =
+        sp(c).edit().remove("alts_${lang.name}_$key").apply()
     /** مدة الضغط المطوّل بالميلي ثانية */
     fun longPressDelay(c: Context) = getI(c, "lp_delay", 400, 200, 800)
     fun setLongPressDelay(c: Context, v: Int) = putI(c, "lp_delay", v, 200, 800)

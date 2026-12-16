@@ -365,6 +365,7 @@ class SettingsPage(
         switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
             Prefs.sp(act).edit().putBoolean("suggest", it).apply()
         }
+        ui.add(card, ui.row("الحروف البديلة", "غيّر ترتيبها أو انقلها لحرف ثاني", ui.chevron()) { pickAltLang() }.view)
         ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
                 setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
@@ -378,6 +379,73 @@ class SettingsPage(
                 .setNegativeButton("إلغاء", null)
                 .show()
         }.view)
+    }
+
+    // ------------------------------------------------------------ الحروف البديلة
+
+    private fun pickAltLang() {
+        AlertDialog.Builder(act, dialogTheme()).setTitle("اللغة")
+            .setItems(Layouts.all.map { it.name }.toTypedArray()) { _, i -> pickAltKey(Layouts.all[i]) }
+            .show()
+    }
+
+    private fun pickAltKey(lang: Layouts.Lang) {
+        val keys = lang.rows.flatten() + "."
+        val labels = keys.map { k ->
+            "$k  ←  " + Prefs.alts(act, lang, k).toList().joinToString("  ") { shown(it) }
+        }
+        AlertDialog.Builder(act, dialogTheme()).setTitle("اختر الحرف الأصلي")
+            .setItems(labels.toTypedArray()) { _, i -> editAlts(lang, keys[i]) }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    /** التشكيل يُعرض فوق تطويل حتى يبين */
+    private fun shown(ch: Char) = if (ch.code in 0x064B..0x065F) "\u0640$ch" else ch.toString()
+
+    private fun editAlts(lang: Layouts.Lang, key: String) {
+        val list = Prefs.alts(act, lang, key).toMutableList()
+        val rows = LinearLayout(act).apply { orientation = VERTICAL }
+        fun button(t: String, run: () -> Unit) = android.widget.Button(act).apply {
+            text = t; setOnClickListener { run() }
+        }
+        fun refresh() {
+            rows.removeAllViews()
+            list.forEachIndexed { i, ch ->
+                val line = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+                line.addView(TextView(act).apply {
+                    text = shown(ch); textSize = 22f; gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                line.addView(button("▲") {
+                    if (i > 0) { list[i] = list[i - 1].also { list[i - 1] = list[i] }; refresh() }
+                }, LinearLayout.LayoutParams(act.dp(56), WRAP))
+                line.addView(button("✕") { list.removeAt(i); refresh() }, LinearLayout.LayoutParams(act.dp(56), WRAP))
+                rows.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+        }
+        refresh()
+        val input = android.widget.EditText(act).apply { hint = "اكتب حرف حتى تضيفه" }
+        val box = LinearLayout(act).apply {
+            orientation = VERTICAL
+            setPadding(act.dp(16), act.dp(8), act.dp(16), 0)
+            addView(rows)
+            addView(input)
+            addView(button("＋ إضافة") {
+                input.text.toString().forEach { if (!it.isWhitespace() && it !in list) list.add(it) }
+                input.setText("")
+                refresh()
+            })
+        }
+        AlertDialog.Builder(act, dialogTheme()).setTitle("بدائل «$key» (الأول للضغط المطوّل)")
+            .setView(android.widget.ScrollView(act).apply { addView(box) })
+            .setPositiveButton("حفظ") { _, _ ->
+                Prefs.setAlts(act, lang, key, list.joinToString("")); onChange(false); pickAltKey(lang)
+            }
+            .setNeutralButton("الافتراضي") { _, _ ->
+                Prefs.resetAlts(act, lang, key); onChange(false); pickAltKey(lang)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     // ------------------------------------------------------------ الاهتزاز والصوت
