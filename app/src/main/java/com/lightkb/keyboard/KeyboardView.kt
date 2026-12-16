@@ -43,9 +43,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; color = colors.text
     }
-    // الحرف البديل الصغير تحت الحرف (شفافية خفيفة حتى ما يزاحم الحرف الأساسي)
+    // الحرف البديل الصغير بالزاوية العليا اليسرى (شفافية خفيفة حتى ما يزاحم الحرف الأساسي)
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
         color = (colors.text and 0x00FFFFFF) or (0x99 shl 24)
     }
     private val rect = RectF()
@@ -258,12 +258,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             textPaint.textSize = minOf(rect.height() * base * fs, rect.height() * 0.8f)
             val fm = textPaint.fontMetrics
             val hint = hintFor(k)
-            val dy = if (hint != null) rect.height() * 0.09f else 0f
-            c.drawText(label, rect.centerX(), rect.centerY() - dy - (fm.ascent + fm.descent) / 2, textPaint)
+            // الحرف الأساسي ينزل شوي إذا اكو تلميح حتى ما يلتصق بيه
+            val dy = if (hint != null) rect.height() * 0.05f else 0f
+            c.drawText(label, rect.centerX(), rect.centerY() + dy - (fm.ascent + fm.descent) / 2, textPaint)
             if (hint != null) {
-                hintPaint.textSize = minOf(rect.height() * 0.23f * fs, rect.height() * 0.3f)
+                hintPaint.textSize = minOf(rect.height() * 0.25f * fs, rect.height() * 0.32f)
                 val hm = hintPaint.fontMetrics
-                c.drawText(hint, rect.centerX(), rect.bottom - rect.height() * 0.07f - hm.descent, hintPaint)
+                c.drawText(hint, rect.left + rect.width() * 0.10f, rect.top + rect.height() * 0.07f - hm.ascent, hintPaint)
             }
         }
         if (mode == 2) drawGrid(c)

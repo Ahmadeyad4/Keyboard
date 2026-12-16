@@ -28,7 +28,7 @@ class PreviewView(ctx: Context) : View(ctx) {
         textAlign = Paint.Align.CENTER; color = c.text
     }
     private val hintP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
         color = (c.text and 0x00FFFFFF) or (0x99 shl 24)
     }
     private val rect = RectF()
@@ -57,12 +57,12 @@ class PreviewView(ctx: Context) : View(ctx) {
             val small = k.special || k.label.length > 1
             textP.textSize = minOf(rect.height() * (if (small) 0.30f else 0.42f) * fs, rect.height() * 0.8f)
             val fm = textP.fontMetrics
-            val dy = if (k.hint != null) rect.height() * 0.09f else 0f
-            cv.drawText(k.label, rect.centerX(), rect.centerY() - dy - (fm.ascent + fm.descent) / 2, textP)
+            val dy = if (k.hint != null) rect.height() * 0.05f else 0f
+            cv.drawText(k.label, rect.centerX(), rect.centerY() + dy - (fm.ascent + fm.descent) / 2, textP)
             if (k.hint != null) {
-                hintP.textSize = minOf(rect.height() * 0.23f * fs, rect.height() * 0.3f)
+                hintP.textSize = minOf(rect.height() * 0.25f * fs, rect.height() * 0.32f)
                 val hm = hintP.fontMetrics
-                cv.drawText(k.hint, rect.centerX(), rect.bottom - rect.height() * 0.07f - hm.descent, hintP)
+                cv.drawText(k.hint, rect.left + rect.width() * 0.10f, rect.top + rect.height() * 0.07f - hm.ascent, hintP)
             }
             x += k.w * uw
         }
