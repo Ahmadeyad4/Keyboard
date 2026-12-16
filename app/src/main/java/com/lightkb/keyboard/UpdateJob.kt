@@ -59,12 +59,17 @@ class UpdateJob : JobService() {
 
         fun schedule(c: Context) {
             if (BuildConfig.GITHUB_REPO.isEmpty()) return
-            val js = c.getSystemService(JobScheduler::class.java)
-            if (js.getPendingJob(JOB_ID) != null) return
-            js.schedule(JobInfo.Builder(JOB_ID, ComponentName(c, UpdateJob::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(6 * 60 * 60 * 1000L)
-                .build())
+            // فشل جدولة الفحص لازم ما يوقّع الكيبورد أبداً
+            try {
+                val js = c.getSystemService(JobScheduler::class.java)
+                if (js.getPendingJob(JOB_ID) != null) return
+                js.schedule(JobInfo.Builder(JOB_ID, ComponentName(c, UpdateJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(6 * 60 * 60 * 1000L)
+                    .build())
+            } catch (e: Exception) {
+                android.util.Log.w("UpdateJob", "schedule failed", e)
+            }
         }
     }
 }
