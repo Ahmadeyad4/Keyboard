@@ -248,7 +248,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             else -> {
                 try { Emoji.load(context) } catch (e: Exception) { }
-                rows += Row(listOf(Key("🔍", SEARCH, 1.2f)) + Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }, true, 0.75f)
+                rows += Row((listOf(Key("🔍", SEARCH, 1.2f)) + Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }).reversed(), true, 0.75f)
                 rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
                     listOf(Key("ABC", ABC, 2f), Key(spaceLabel(), SPACE, 5f), Key("⌫", DEL, 2f)),
@@ -504,11 +504,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             val e = cells[i] ?: continue
             val top = gridRect.top + r * cellH - scrollY
             if (i == pressedCell) {
-                rect.set(gridRect.left + col * cellW + gap, top + gap, gridRect.left + (col + 1) * cellW - gap, top + cellH - gap)
+                rect.set(gridRect.right - (col + 1) * cellW + gap, top + gap, gridRect.right - col * cellW - gap, top + cellH - gap)
                 keyPaint.color = colors.pressed
                 c.drawRoundRect(rect, radius, radius, keyPaint)
             }
-            c.drawText(e, gridRect.left + col * cellW + cellW / 2, top + cellH / 2 - (fm.ascent + fm.descent) / 2, textPaint)
+            c.drawText(e, gridRect.right - col * cellW - cellW / 2, top + cellH / 2 - (fm.ascent + fm.descent) / 2, textPaint)
         }
         c.restore()
     }
@@ -520,7 +520,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun cellAt(x: Float, y: Float): Int {
-        val col = ((x - gridRect.left) / cellW).toInt().coerceIn(0, Emoji.cols - 1)
+        val col = ((gridRect.right - x) / cellW).toInt().coerceIn(0, Emoji.cols - 1)
         val row = ((y - gridRect.top + scrollY) / cellH).toInt()
         val i = row * Emoji.cols + col
         val cs = gCells()
@@ -562,7 +562,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                         vt?.computeCurrentVelocity(1000)
                         val dx = e.x - downX
                         val vx = vt?.xVelocity ?: 0f
-                        if (abs(dx) > context.dp(48) || abs(vx) > 900f) swipeCat(if (dx < 0) 1 else -1)
+                        if (abs(dx) > context.dp(48) || abs(vx) > 900f) swipeCat(if (dx > 0) 1 else -1)
                     } else if (!moved) {
                         val i = cellAt(e.x, e.y)
                         if (i >= 0) {
@@ -720,7 +720,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         l.onSearchClosed(k)
     }
 
-    /** تبديل المجموعة بالسحب الأفقي: يسار = التالية، يمين = السابقة (نفس ترتيب التبويبات) */
+    /** تبديل المجموعة بالسحب الأفقي: يمين = التالية، يسار = السابقة (نفس ترتيب التبويبات) */
     private fun swipeCat(dir: Int) {
         val t = curCat() + dir
         if (t in 0 until Emoji.tabs.size) {
