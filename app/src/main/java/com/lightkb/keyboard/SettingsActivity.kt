@@ -34,7 +34,7 @@ class SettingsActivity : Activity() {
     private var previewShown = true
     private var page = SettingsPage.MAIN
     private var mainY = 0
-    private var activated = false
+    private var imeState = false to false   // (مفعّل، مختار)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -74,7 +74,7 @@ class SettingsActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && page == SettingsPage.MAIN && activated != (isEnabled() && isSelected())) buildUi()
+        if (hasFocus && page == SettingsPage.MAIN && imeState != (isEnabled() to isSelected())) buildUi()
     }
 
     /** يبني الصفحة كاملة (تُعاد عند تغيير الثيم حتى تتغير ألوان الصفحة نفسها). يحافظ على موضع التمرير. */
@@ -142,15 +142,15 @@ class SettingsActivity : Activity() {
             setPadding(pad, 0, pad, pad * 2)
         }
 
-        // التفعيل: يظهر بس إذا الكيبورد بعده ما مفعّل أو ما مختار
-        activated = isEnabled() && isSelected()
-        if (page == SettingsPage.MAIN && !activated) {
+        // التفعيل والاختيار: يظهرون دائماً بالصفحة الرئيسية، وتحت كل واحد حالته
+        imeState = isEnabled() to isSelected()
+        if (page == SettingsPage.MAIN) {
             content.addView(list.header("التفعيل"))
             val act = list.card()
-            list.add(act, list.row("تفعيل الكيبورد", "افتح إعدادات لوحات المفاتيح وفعّله", list.chevron()) {
+            list.add(act, list.row("تفعيل الكيبورد", if (imeState.first) "مفعّل ✅" else "افتح إعدادات لوحات المفاتيح وفعّله", list.chevron()) {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }.view)
-            list.add(act, list.row("اختيار الكيبورد", "اجعله لوحة المفاتيح الحالية", list.chevron()) {
+            list.add(act, list.row("اختيار الكيبورد", if (imeState.second) "هو الكيبورد الحالي ✅" else "اجعله لوحة المفاتيح الحالية", list.chevron()) {
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
             }.view)
             content.addView(act)

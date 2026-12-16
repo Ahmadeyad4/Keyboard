@@ -9,6 +9,18 @@ object Layouts {
         val alts: Map<String, String> = emptyMap()
     )
 
+    const val EN_DIGITS = "1234567890"
+    const val AR_DIGITS = "١٢٣٤٥٦٧٨٩٠"
+
+    /** نفس الرقم باللغة الثانية (1 ↔ ١)، أو null إذا النص مو رقم */
+    fun otherDigit(x: String): String? {
+        if (x.length != 1) return null
+        val en = EN_DIGITS.indexOf(x[0])
+        if (en >= 0) return AR_DIGITS[en].toString()
+        val ar = AR_DIGITS.indexOf(x[0])
+        return if (ar >= 0) EN_DIGITS[ar].toString() else null
+    }
+
     private fun s(x: String) = x.map { it.toString() }
 
     // لإضافة لغة جديدة: أضف Lang هنا (3 صفوف) وبس.

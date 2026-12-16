@@ -350,6 +350,8 @@ class SettingsPage(
             { Prefs.align(act) }, { Prefs.setAlign(act, it) })
         sliderRow(card, "حجم الإيموجي", 70, 150, pctF(Prefs.emoji(act)), pct, emoji = true) { Prefs.setEmoji(act, it / 100f) }
         switchRow(card, "صف الأرقام", "يظهر فوق الحروف", Prefs.numRow(act)) { Prefs.setNumRow(act, it) }
+        choiceRow(card, "شكل الأرقام", listOf("إنكليزية 123", "عربية ١٢٣"),
+            { if (Prefs.arabicDigits(act)) 1 else 0 }, { Prefs.setArabicDigits(act, it == 1) })
         switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
     }
 

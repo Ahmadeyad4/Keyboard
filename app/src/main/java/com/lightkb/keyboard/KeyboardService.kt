@@ -89,7 +89,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) 1 else 0
         val cap = Prefs.autoCap(this) && cls == InputType.TYPE_CLASS_TEXT &&
                 currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
-        kv.startInput(mode, cap)
+        kv.startInput(mode, cap, mode == 1 || cls == InputType.TYPE_CLASS_DATETIME)
         forgetDeleted()
         // المنسوخ يبقى معروض 3 دقايق
         if (System.currentTimeMillis() - suggestionAt > 180_000) suggestion = null

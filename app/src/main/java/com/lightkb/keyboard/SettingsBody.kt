@@ -128,6 +128,9 @@ class SettingsBody(
         val swNum = ui.switch(Prefs.numRow(ctx)) { Prefs.setNumRow(ctx, it); notifyChange(false) }
         ui.add(cardOpts, ui.row("صف الأرقام", "يظهر فوق الحروف", swNum) { swNum.toggle() }.view)
 
+        val swDig = ui.switch(Prefs.arabicDigits(ctx)) { Prefs.setArabicDigits(ctx, it); notifyChange(false) }
+        ui.add(cardOpts, ui.row("الأرقام العربية ١٢٣", "الضغط المطوّل على الرقم يعطي اللغة الثانية", swDig) { swDig.toggle() }.view)
+
         val swLp = ui.switch(Prefs.longPress(ctx)) { Prefs.setLongPress(ctx, it); notifyChange(false) }
         ui.add(cardOpts, ui.row("الضغط المطوّل على الحرف", "أ إ ة گ چ …", swLp) { swLp.toggle() }.view)
 

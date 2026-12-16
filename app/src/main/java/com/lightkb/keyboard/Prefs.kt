@@ -75,6 +75,9 @@ object Prefs {
     /** صف أرقام فوق الحروف (طافي افتراضياً) */
     fun numRow(c: Context) = getB(c, "numrow", false)
     fun setNumRow(c: Context, v: Boolean) = putB(c, "numrow", v)
+    /** شكل الأرقام على الأزرار: false = إنكليزية 123 (الافتراضي)، true = عربية ١٢٣ */
+    fun arabicDigits(c: Context) = getB(c, "ar_digits", false)
+    fun setArabicDigits(c: Context, v: Boolean) = putB(c, "ar_digits", v)
     /** الضغط المطوّل على الحرف لإظهار البدائل (شغّال افتراضياً) */
     fun longPress(c: Context) = getB(c, "longpress", true)
     fun setLongPress(c: Context, v: Boolean) = putB(c, "longpress", v)

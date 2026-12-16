@@ -174,7 +174,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     init { applyTheme(); build() }
 
-    fun startInput(newMode: Int, capitalize: Boolean) {
+    // حقول الأرقام/الهاتف تقبل الأرقام الإنكليزية بس، فنعرضها حتى لو المختار عربية
+    private var latinOnly = false
+
+    private fun digitKeys(): List<Key> {
+        val d = if (Prefs.arabicDigits(context) && !latinOnly) Layouts.AR_DIGITS else Layouts.EN_DIGITS
+        return d.map { Key(it.toString()) }
+    }
+
+    fun startInput(newMode: Int, capitalize: Boolean, numericField: Boolean = false) {
+        latinOnly = numericField
         searching = false; searchKind = 0; words = emptyList()
         mode = newMode
         val en = Prefs.enabledLangs(context)
@@ -271,7 +280,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         when (mode) {
             0 -> {
                 if (!searching && toolbar != null) rows += toolbar
-                if (Prefs.numRow(context) && !searching) rows += Row("1234567890".map { Key(it.toString()) }, true, 0.85f)
+                if (Prefs.numRow(context) && !searching) rows += Row(digitKeys(), true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
                 val r3 = lang.rows[2].map { Key(it) }
@@ -287,7 +296,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             1 -> {
                 if (!searching && toolbar != null) rows += toolbar
-                rows += Row("1234567890".map { Key(it.toString()) }, true, 1f)
+                rows += Row(digitKeys(), true, 1f)
                 rows += Row("@#$%&-+()/".map { Key(it.toString()) }, true, 1f)
                 rows += Row("*\"':;!?،؟".map { Key(it.toString()) }.let { listOf(Key("=\\<", SYM2, 1.5f)) + it } + Key("⌫", DEL, 1.5f), true, 1f)
                 rows += bottom(10f, Key("ABC", ABC, 1.5f))
@@ -463,7 +472,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     // ---------- الضغط المطوّل ----------
     private fun altsFor(k: Key): List<String> {
-        if (k.code != 0 || mode != 0 || !lpEnabled) return emptyList()
+        if (k.code != 0) return emptyList()
+        // الأرقام: الضغط المطوّل يعطي اللغة الثانية دائماً (بصفحة الحروف وصفحة الرموز)
+        Layouts.otherDigit(k.label)?.let { return listOf(it) }
+        if (mode != 0 || !lpEnabled) return emptyList()
         val s = lang.alts[k.label] ?: return emptyList()
         val up = lang.hasCase && shift > 0
         return s.map { if (up) it.toString().uppercase() else it.toString() }
@@ -473,7 +485,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val hintCount = 1
 
     private fun hintFor(k: Key): String? {
-        if (!lpEnabled || !hintsOn || k.code != 0 || mode != 0) return null
+        if (!hintsOn || k.code != 0) return null
+        Layouts.otherDigit(k.label)?.let { return it }
+        if (!lpEnabled || mode != 0) return null
         val a = lang.alts[k.label] ?: return null
         if (a.isEmpty()) return null
         val up = lang.hasCase && shift > 0
@@ -497,7 +511,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val a = altsFor(k)
         if (a.isEmpty()) return
         val unit = context.dp(46) * Prefs.scale(context)
-        popupKey = k; popupAlts = a; popupSel = -1
+        // الرقم عنده خيار واحد: يكون محدد جاهز، فيكفي ترفع إصبعك
+        popupKey = k; popupAlts = a; popupSel = if (Layouts.otherDigit(k.label) != null) 0 else -1
         popupCellW = minOf(maxOf(k.r.width(), context.dp(40).toFloat()), contentW / a.size.toFloat())
         val w = popupCellW * a.size
         val left = (k.r.centerX() - w / 2).coerceIn(x0, maxOf(x0, x0 + contentW - w))
@@ -509,7 +524,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun popupSelect(x: Float, y: Float) {
         val k = popupKey ?: return
-        val sel = if (k.r.contains(x, y) || y > k.r.bottom) -1
+        val sel = if (Layouts.otherDigit(k.label) != null) (if (y > k.r.bottom) -1 else 0)   // سحب للأسفل = إلغاء
+        else if (k.r.contains(x, y) || y > k.r.bottom) -1
         else ((x - popupRect.left) / popupCellW).toInt().coerceIn(0, popupAlts.size - 1)
         if (sel != popupSel) { popupSel = sel; invalidate() }
     }
