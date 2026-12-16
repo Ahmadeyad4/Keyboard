@@ -31,6 +31,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onClipboard()
         fun onPasteSuggestion(item: ClipItem)   // ضغط على شريط المنسوخ
         fun onSuggestionClosed()
+        fun onPickWord(w: String)
+        fun onCursor(dir: Int)          // -1 يسار، 1 يمين
         fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
         fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 اسم قائمة، 4 ملاحظة)
         fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF، 3 اسم قائمة)
@@ -46,6 +48,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val SEARCH = -12; const val SBAR = -13; const val SCLOSE = -14
         const val SUGGEST = -15; const val SUGCLOSE = -16
         const val SYM2 = -17
+        const val WORD = -20   // اقتراحات الكلمات: -20، -21، -22
         const val TRANSLATE = -18; const val TPICK = -19
         const val TLANG = -50   // أزرار لغات الترجمة: TLANG - رقم اللغة
         val TR_LANGS = listOf(
@@ -82,6 +85,19 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private var picking = false   // قائمة لغات الترجمة مفتوحة
     val targetLang: String get() = Prefs.sp(context).getString("tr_to", "en") ?: "en"
+
+    private var words: List<String> = emptyList()
+    private var cursorMode = false
+    private var cursorX = 0f
+    private val cursorStart = Runnable {
+        if (spaceTrack && !spaceSwiped && !searching) { cursorMode = true; Feedback.tap(this) }
+    }
+
+    fun setWords(w: List<String>) {
+        if (w == words) return
+        words = w
+        if (!searching && mode == 0) { build(); if (width > 0) layoutKeys(width.toFloat()); requestLayout(); invalidate() }
+    }
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي، 3 رموز إضافية
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
@@ -148,7 +164,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     init { applyTheme(); build() }
 
     fun startInput(newMode: Int, capitalize: Boolean) {
-        searching = false; searchKind = 0
+        searching = false; searchKind = 0; words = emptyList()
         mode = newMode
         val en = Prefs.enabledLangs(context)
         val sl = Prefs.startLang(context)
@@ -225,6 +241,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         // المنسوخ الجديد ياخذ مكان شريط الأدوات مؤقتاً (✕ يرجّعه)
         val toolbar: Row? =
             if (suggestion != null) Row(listOf(Key(" ", SUGGEST, 8.6f), Key("✕", SUGCLOSE, 1.4f)), true, 0.75f)
+            else if (mode == 0 && words.isNotEmpty())
+                Row(List(3) { Key(words.getOrNull(it) ?: " ", WORD - it) }, true, 0.75f)
             else if (tbItems.isEmpty()) null
             else Row(tbItems.map { Key(it.label, it.code, it.weight) }, true, 0.75f)
         if (searching) {
@@ -385,6 +403,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code <= TLANG && k.code > TLANG - TR_LANGS.size && TR_LANGS[TLANG - k.code].first == targetLang -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
                 k.code <= CAT && CAT - k.code == cat -> colors.pressed
+                k.code <= WORD && k.code >= WORD - 2 -> colors.key
                 k.code != 0 && k.code != SPACE && k.code > CAT -> colors.special
                 k.code <= CAT -> colors.bg
                 else -> colors.key
@@ -615,14 +634,26 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     if (it.code == DEL) { doDelete(); hd.postDelayed(repeat, 400) }
                 }
                 armLongPress(pressed)
-                spaceTrack = pressed?.code == SPACE && langMode != 2; spaceSwiped = false; swipeX = e.x
+                spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
+                cursorMode = false
+                hd.removeCallbacks(cursorStart)
+                if (spaceTrack) hd.postDelayed(cursorStart, 350)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (popupKey != null) { popupSelect(e.x, e.y); return true }
+                if (cursorMode) {
+                    val step = context.dp(12)
+                    while (abs(e.x - cursorX) >= step) {
+                        val d = if (e.x > cursorX) 1 else -1
+                        l.onCursor(d); cursorX += d * step
+                    }
+                    return true
+                }
+                cursorX = e.x
                 if (spaceTrack) {
                     // سحب يمين = اللغة التالية، يسار = السابقة (مرة وحدة لكل سحبة)
-                    if (!spaceSwiped && abs(e.x - swipeX) > context.dp(40)) {
+                    if (langMode != 2 && !spaceSwiped && abs(e.x - swipeX) > context.dp(40)) {
                         spaceSwiped = true
                         pressed = null
                         Feedback.tap(this)
@@ -638,7 +669,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 val k = pressed
                 pressed = null
                 if (spaceTrack) {
-                    val swiped = spaceSwiped
+                    val swiped = spaceSwiped || cursorMode
+                    cursorMode = false; hd.removeCallbacks(cursorStart)
                     spaceTrack = false; spaceSwiped = false
                     if (!swiped && k != null) fire(k)   // ضغطة عادية = مسافة
                     invalidate()
@@ -659,6 +691,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
                 clearPopup(); pressed = null
                 spaceTrack = false; spaceSwiped = false
+                cursorMode = false; hd.removeCallbacks(cursorStart)
                 invalidate()
             }
         }
@@ -834,6 +867,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             SUGGEST -> suggestion?.let { l.onPasteSuggestion(it) }
             SUGCLOSE -> dismissSuggestion()
             TRANSLATE -> beginSearch(5)
+            WORD, WORD - 1, WORD - 2 -> words.getOrNull(WORD - k.code)?.let { l.onPickWord(it) }
             TPICK -> { picking = !picking; rebuild() }
             SHIFT -> {
                 val now = SystemClock.uptimeMillis()

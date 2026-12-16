@@ -92,6 +92,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onText(s: String) {
         val ic = currentInputConnection ?: return
+        if (s.length == 1 && !Words.isWordChar(s[0])) learnCurrent()
         // مسافتين = نقطة + مسافة (إذا مفعّلة بالإعدادات)
         if (s == " " && Prefs.doubleSpace(this)) {
             val b = ic.getTextBeforeCursor(2, 0)
@@ -104,9 +105,51 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         ic.commitText(s, 1)
     }
 
+    private fun isPassword(): Boolean {
+        val t = currentInputEditorInfo?.inputType ?: return false
+        val v = t and InputType.TYPE_MASK_VARIATION
+        return when (t and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> v == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    private fun currentWord(): String =
+        currentInputConnection?.getTextBeforeCursor(30, 0)?.toString()?.takeLastWhile { Words.isWordChar(it) } ?: ""
+
+    private fun learnCurrent() {
+        val private = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        if (!isPassword() && !private) Words.learn(this, currentWord())
+    }
+
+    override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
+        super.onUpdateSelection(a, b, c, d, e, f)
+        if (::kv.isInitialized) kv.setWords(if (isPassword() || c != d) emptyList() else Words.suggest(this, currentWord()))
+    }
+
+    override fun onPickWord(w: String) {
+        val ic = currentInputConnection ?: return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(currentWord().length, 0)
+        ic.commitText("$w ", 1)
+        ic.endBatchEdit()
+        Words.learn(this, w)
+    }
+
+    override fun onCursor(dir: Int) =
+        sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        Words.save(this)
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onDelete() { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
 
     override fun onEnter() {
+        learnCurrent()
         val ei = currentInputEditorInfo
         val ic = currentInputConnection ?: return
         val action = ei.imeOptions and EditorInfo.IME_MASK_ACTION

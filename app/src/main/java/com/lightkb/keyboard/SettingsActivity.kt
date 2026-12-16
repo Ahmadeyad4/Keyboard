@@ -57,6 +57,8 @@ class SettingsActivity : Activity() {
             override fun onClipboard() {}
             override fun onPasteSuggestion(item: ClipItem) {}
             override fun onSuggestionClosed() {}
+            override fun onPickWord(w: String) {}
+            override fun onCursor(dir: Int) {}
             override fun onSearchQuery(q: String) {}
             override fun onSearchSubmit(kind: Int, q: String) {}
             override fun onSearchClosed(kind: Int) {}
