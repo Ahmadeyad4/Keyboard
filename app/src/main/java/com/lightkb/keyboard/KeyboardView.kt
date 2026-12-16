@@ -45,6 +45,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val GIF = -9; const val SETTINGS = -10; const val CLIP = -11
         const val SEARCH = -12; const val SBAR = -13; const val SCLOSE = -14
         const val SUGGEST = -15; const val SUGCLOSE = -16
+        const val SYM2 = -17
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
@@ -73,7 +74,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var thumb: Bitmap? = null
     private val sugPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
-    var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي
+    var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي، 3 رموز إضافية
     var shift = 0         // 0 طافي، 1 حرف واحد، 2 caps lock
 
     // وضع البحث: حروف الكيبورد تنكتب داخل شريط البحث بدل التطبيق
@@ -243,7 +244,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 if (!searching && toolbar != null) rows += toolbar
                 rows += Row("1234567890".map { Key(it.toString()) }, true, 1f)
                 rows += Row("@#$%&-+()/".map { Key(it.toString()) }, true, 1f)
-                rows += Row("*\"':;!?،؟".map { Key(it.toString()) } + Key("⌫", DEL), true, 1f)
+                rows += Row("*\"':;!?،؟".map { Key(it.toString()) }.let { listOf(Key("=\\<", SYM2, 1.5f)) + it } + Key("⌫", DEL, 1.5f), true, 1f)
+                rows += bottom(10f, Key("ABC", ABC, 1.5f))
+            }
+            3 -> {
+                if (!searching && toolbar != null) rows += toolbar
+                rows += Row("=×÷<>^[]{}".map { Key(it.toString()) }, true, 1f)
+                rows += Row("_\\|~`€£¥°•".map { Key(it.toString()) }, true, 1f)
+                rows += Row(listOf(Key("?123", SYM, 1.5f)) + "©®™…؛.,§¶".map { Key(it.toString()) } + Key("⌫", DEL, 1.5f), true, 1f)
                 rows += bottom(10f, Key("ABC", ABC, 1.5f))
             }
             else -> {
@@ -815,6 +823,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             LANG -> switchLang(1)
             SYM -> { mode = 1; rebuild() }
+            SYM2 -> { mode = 3; rebuild() }
             ABC -> { mode = 0; rebuild() }
             EMOJI -> { Emoji.refreshRecent(context); mode = 2; rebuild() }
             GIF -> l.onGif()
