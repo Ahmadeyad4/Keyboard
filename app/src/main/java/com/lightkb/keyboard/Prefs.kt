@@ -1,0 +1,156 @@
+package com.lightkb.keyboard
+
+import android.content.Context
+import kotlin.math.roundToInt
+
+/**
+ * كل إعدادات الكيبورد في مكان واحد (SharedPreferences باسم "kb").
+ * كل إعداد له: قراءة، وكتابة مع تقييد القيمة بالمدى المسموح.
+ * لإضافة إعداد جديد: أضف دالتين هنا، ثم صفاً في SettingsPage.kt.
+ */
+object Prefs {
+    fun sp(c: Context) = c.getSharedPreferences("kb", Context.MODE_PRIVATE)
+
+    private fun getI(c: Context, k: String, d: Int, lo: Int, hi: Int) = sp(c).getInt(k, d).coerceIn(lo, hi)
+    private fun putI(c: Context, k: String, v: Int, lo: Int, hi: Int) = sp(c).edit().putInt(k, v.coerceIn(lo, hi)).apply()
+    private fun getB(c: Context, k: String, d: Boolean) = sp(c).getBoolean(k, d)
+    private fun putB(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+
+    // ======================= الأحجام (نسب 0.7 – 1.5) =======================
+    /** ارتفاع الكيبورد */
+    fun scale(c: Context) = sp(c).getFloat("scale", 1f)
+    fun setScale(c: Context, v: Float) = sp(c).edit().putFloat("scale", v.coerceIn(0.7f, 1.5f)).apply()
+    /** حجم الحروف */
+    fun font(c: Context) = sp(c).getFloat("font", 1f)
+    fun setFont(c: Context, v: Float) = sp(c).edit().putFloat("font", v.coerceIn(0.7f, 1.5f)).apply()
+    /** حجم الإيموجي */
+    fun emoji(c: Context) = sp(c).getFloat("emoji", 1f)
+    fun setEmoji(c: Context, v: Float) = sp(c).edit().putFloat("emoji", v.coerceIn(0.7f, 1.5f)).apply()
+    /** كل ما كبّرت الإيموجي يقل عدد الأعمدة (8 بالحجم الطبيعي) */
+    fun emojiCols(c: Context) = (8f / emoji(c)).roundToInt().coerceIn(5, 11)
+
+    /** عرض الكيبورد كنسبة من عرض الشاشة (70 – 100) */
+    fun widthPct(c: Context) = getI(c, "width_pct", 100, 70, 100)
+    fun setWidthPct(c: Context, v: Int) = putI(c, "width_pct", v, 70, 100)
+    /** محاذاة الكيبورد إذا كان أضيق من الشاشة: 0 وسط، 1 يسار، 2 يمين */
+    fun align(c: Context) = getI(c, "align", 0, 0, 2)
+    fun setAlign(c: Context, v: Int) = putI(c, "align", v, 0, 2)
+
+    // ======================= المظهر =======================
+    /** 0 حسب النظام، 1 فاتح، 2 داكن */
+    fun themeMode(c: Context) = getI(c, "theme_mode", 0, 0, 2)
+    fun setThemeMode(c: Context, v: Int) = putI(c, "theme_mode", v, 0, 2)
+    /** رقم الثيم الجاهز، أو -1 = ثيم مخصص */
+    fun themePreset(c: Context) = getI(c, "theme_preset", 0, -1, Themes.presets.size - 1)
+    fun setThemePreset(c: Context, v: Int) = putI(c, "theme_preset", v, -1, Themes.presets.size - 1)
+
+    /** ألوان الثيم المخصص (ARGB) */
+    fun customBg(c: Context) = sp(c).getInt("c_bg", 0xFF12202F.toInt())
+    fun customKey(c: Context) = sp(c).getInt("c_key", 0xFF22384F.toInt())
+    fun customText(c: Context) = sp(c).getInt("c_text", 0xFFFFFFFF.toInt())
+    fun customAccent(c: Context) = sp(c).getInt("c_accent", 0xFF4FC3F7.toInt())
+    fun setCustom(c: Context, which: String, v: Int) = sp(c).edit().putInt("c_$which", v or 0xFF000000.toInt()).apply()
+
+    /** استدارة الأزرار 0 – 100 (35 = الشكل الافتراضي) */
+    fun keyRadius(c: Context) = getI(c, "key_radius", 35, 0, 100)
+    fun setKeyRadius(c: Context, v: Int) = putI(c, "key_radius", v, 0, 100)
+    /** المسافة بين الأزرار بالـ dp */
+    fun keyGap(c: Context) = getI(c, "key_gap", 3, 0, 8)
+    fun setKeyGap(c: Context, v: Int) = putI(c, "key_gap", v, 0, 8)
+    /** شفافية الأزرار 30 – 100 % */
+    fun keyAlpha(c: Context) = getI(c, "key_alpha", 100, 30, 100)
+    fun setKeyAlpha(c: Context, v: Int) = putI(c, "key_alpha", v, 30, 100)
+    /** نوع الخط: انظر Fonts.names */
+    fun fontStyle(c: Context) = getI(c, "font_style", 0, 0, Fonts.names.size - 1)
+    fun setFontStyle(c: Context, v: Int) = putI(c, "font_style", v, 0, Fonts.names.size - 1)
+    /** إظهار الحرف البديل الصغير فوق الزر */
+    fun hints(c: Context) = getB(c, "hints", true)
+    fun setHints(c: Context, v: Boolean) = putB(c, "hints", v)
+
+    /** بصمة المظهر: تتغير كلما تغيّر أي شي يؤثر على ألوان لوحات الكيبورد، حتى تُعاد بناؤها */
+    fun themeSig(c: Context) =
+        "${themeMode(c)}|${themePreset(c)}|${customBg(c)}|${customKey(c)}|${customText(c)}|${customAccent(c)}|${BgImage.stamp(c)}"
+
+    // ======================= الكتابة =======================
+    /** صف أرقام فوق الحروف (طافي افتراضياً) */
+    fun numRow(c: Context) = getB(c, "numrow", false)
+    fun setNumRow(c: Context, v: Boolean) = putB(c, "numrow", v)
+    /** الضغط المطوّل على الحرف لإظهار البدائل (شغّال افتراضياً) */
+    fun longPress(c: Context) = getB(c, "longpress", true)
+    fun setLongPress(c: Context, v: Boolean) = putB(c, "longpress", v)
+    /** مدة الضغط المطوّل بالميلي ثانية */
+    fun longPressDelay(c: Context) = getI(c, "lp_delay", 400, 200, 800)
+    fun setLongPressDelay(c: Context, v: Int) = putI(c, "lp_delay", v, 200, 800)
+    /** حرف كبير تلقائياً بأول الحقل */
+    fun autoCap(c: Context) = getB(c, "autocap", true)
+    fun setAutoCap(c: Context, v: Boolean) = putB(c, "autocap", v)
+    /** مسافتين = نقطة + مسافة */
+    fun doubleSpace(c: Context) = getB(c, "dspace", false)
+    fun setDoubleSpace(c: Context, v: Boolean) = putB(c, "dspace", v)
+    /** مفتاح الإيموجي بالصف السفلي */
+    fun emojiKey(c: Context) = getB(c, "emoji_key", true)
+    fun setEmojiKey(c: Context, v: Boolean) = putB(c, "emoji_key", v)
+
+    // ======================= اللغات =======================
+    /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */
+    fun langMode(c: Context) = getI(c, "langmode", 0, 0, 2)
+    fun setLangMode(c: Context, v: Int) = putI(c, "langmode", v, 0, 2)
+    fun lang(c: Context) = sp(c).getInt("lang", 0)
+    fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
+    /** اللغة اللي يفتح بها الكيبورد: -1 = آخر لغة استخدمتها */
+    fun startLang(c: Context) = getI(c, "start_lang", -1, -1, Layouts.all.size - 1)
+    fun setStartLang(c: Context, v: Int) = putI(c, "start_lang", v, -1, Layouts.all.size - 1)
+
+    private fun langMask(c: Context) = sp(c).getInt("lang_mask", -1)
+    /** أرقام اللغات المفعّلة (دايماً فيها لغة وحدة على الأقل) */
+    fun enabledLangs(c: Context): List<Int> {
+        val m = langMask(c)
+        val l = Layouts.all.indices.filter { ((m shr it) and 1) == 1 }
+        return if (l.isEmpty()) listOf(0) else l
+    }
+    fun isLangEnabled(c: Context, i: Int) = i in enabledLangs(c)
+    /** يرجع false إذا الطلب يترك الكيبورد بدون أي لغة (ما يُنفَّذ) */
+    fun setLangEnabled(c: Context, i: Int, on: Boolean): Boolean {
+        var m = Layouts.all.indices.filter { isLangEnabled(c, it) }.fold(0) { a, x -> a or (1 shl x) }
+        m = if (on) m or (1 shl i) else m and (1 shl i).inv()
+        if (m == 0) return false
+        sp(c).edit().putInt("lang_mask", m).apply()
+        return true
+    }
+
+    // ======================= الاهتزاز والصوت =======================
+    fun vibrate(c: Context) = getB(c, "vibrate", true)
+    fun setVibrate(c: Context, v: Boolean) = putB(c, "vibrate", v)
+    /** قوة الاهتزاز 1 خفيف، 2 متوسط، 3 قوي */
+    fun vibStrength(c: Context) = getI(c, "vib_strength", 2, 1, 3)
+    fun setVibStrength(c: Context, v: Int) = putI(c, "vib_strength", v, 1, 3)
+    fun sound(c: Context) = getB(c, "sound", false)
+    fun setSound(c: Context, v: Boolean) = putB(c, "sound", v)
+    /** مستوى صوت الضغط 10 – 100 */
+    fun soundVol(c: Context) = getI(c, "sound_vol", 50, 10, 100)
+    fun setSoundVol(c: Context, v: Int) = putI(c, "sound_vol", v, 10, 100)
+
+    // ======================= شريط الأدوات =======================
+    fun toolbarShow(c: Context) = getB(c, "toolbar_show", true)
+    fun setToolbarShow(c: Context, v: Boolean) = putB(c, "toolbar_show", v)
+
+    // ======================= الإيموجي الأخيرة =======================
+    /** آخر الإيموجي المستخدمة (الأحدث أولاً، أقصى 32) */
+    fun recentEmoji(c: Context): List<String> =
+        (sp(c).getString("recent_emoji", "") ?: "").split('\n').filter { it.isNotEmpty() }
+    fun pushRecentEmoji(c: Context, e: String) {
+        val l = ArrayList(recentEmoji(c))
+        l.remove(e); l.add(0, e)
+        while (l.size > 32) l.removeAt(l.size - 1)
+        sp(c).edit().putString("recent_emoji", l.joinToString("\n")).apply()
+    }
+
+    /** يرجّع كل الإعدادات للافتراضي (يبقي الإيموجي الأخيرة واللغة الحالية) ويمسح صورة الخلفية */
+    fun resetAll(c: Context) {
+        val keep = setOf("recent_emoji", "lang")
+        val e = sp(c).edit()
+        for (k in sp(c).all.keys) if (k !in keep) e.remove(k)
+        e.apply()
+        BgImage.delete(c)
+    }
+}

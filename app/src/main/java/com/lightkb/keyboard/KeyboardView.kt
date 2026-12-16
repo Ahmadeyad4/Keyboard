@@ -1,13 +1,14 @@
 package com.lightkb.keyboard
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -41,7 +42,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
     }
 
-    private val colors = Colors(ctx.isNight())
+    private var colors = Colors(ctx)
     private val rows = ArrayList<Row>()
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -55,8 +56,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val rect = RectF()
     private val gridRect = RectF()
     private val hd = Handler(Looper.getMainLooper())
-    private val gap = ctx.dp(3).toFloat()
-    private val radius = ctx.dp(7).toFloat()
+    private var gap = ctx.dp(3).toFloat()
+    private var radius = ctx.dp(7).toFloat()
     private val padTop = ctx.dp(4).toFloat()
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
     private val scroller = OverScroller(ctx)
@@ -90,6 +91,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val longPress = Runnable { startPopup() }
     private var lpEnabled = true
     private var langMode = 0   // 0 الاثنين، 1 سحب المسافة فقط، 2 زر 🌐 فقط
+    private var hintsOn = true
+    private var keyAlpha = 255
+    private var bgBmp: Bitmap? = null
+    private val bgSrc = Rect()
+    private val bgDst = Rect()
+    // مساحة الكيبورد الفعلية (تصغر إذا اختار المستخدم عرضاً أقل من الشاشة)
+    private var x0 = 0f
+    private var contentW = 0f
 
     // السحب على المسافة لتبديل اللغة
     private var spaceTrack = false
@@ -115,17 +124,49 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         override fun run() { doDelete(); hd.postDelayed(this, 45) }
     }
 
-    init { build() }
+    init { applyTheme(); build() }
 
     fun startInput(newMode: Int, capitalize: Boolean) {
         searching = false; searchKind = 0
         mode = newMode
+        val en = Prefs.enabledLangs(context)
+        val sl = Prefs.startLang(context)
+        if (sl in en) langIdx = sl else if (langIdx !in en) langIdx = en[0]
         shift = if (capitalize && lang.hasCase) 1 else 0
         rebuild()
     }
 
+    /** يقرأ المظهر من الإعدادات (ألوان، استدارة، مسافات، خط، خلفية) */
+    private fun applyTheme() {
+        val c = context
+        colors = Colors(c)
+        gap = c.dp(Prefs.keyGap(c)).toFloat()
+        radius = c.dp(20) * Prefs.keyRadius(c) / 100f
+        keyAlpha = Prefs.keyAlpha(c) * 255 / 100
+        val tf = Fonts.typeface(Prefs.fontStyle(c))
+        textPaint.color = colors.text
+        textPaint.typeface = tf
+        hintPaint.color = (colors.text and 0x00FFFFFF) or (0x99 shl 24)
+        hintPaint.typeface = tf
+        bgBmp = BgImage.get(c)
+    }
+
+    private fun drawBg(c: Canvas, b: Bitmap) {
+        val vw = width; val vh = height
+        if (vw == 0 || vh == 0) return
+        val s = maxOf(vw / b.width.toFloat(), vh / b.height.toFloat())
+        val sw = (vw / s).toInt().coerceAtMost(b.width)
+        val sh = (vh / s).toInt().coerceAtMost(b.height)
+        val sx = (b.width - sw) / 2
+        val sy = (b.height - sh) / 2
+        bgSrc.set(sx, sy, sx + sw, sy + sh)
+        bgDst.set(0, 0, vw, vh)
+        c.drawBitmap(b, bgSrc, bgDst, null)
+    }
+
     fun rebuild() {
         hd.removeCallbacks(longPress); clearPopup()
+        applyTheme()
         build()
         if (width > 0) layoutKeys(width.toFloat())
         requestLayout()
@@ -134,10 +175,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun build() {
         lpEnabled = Prefs.longPress(context)
+        hintsOn = Prefs.hints(context)
         langMode = Prefs.langMode(context)
         rows.clear()
         val max = lang.rows[0].size.toFloat()
-        val toolbar = Row(listOf(Key("GIF", GIF, 2f), Key("📋", CLIP, 1f), Key("⚙", SETTINGS, 1f)), true, 0.75f)
+        val tbItems = if (Prefs.toolbarShow(context)) ToolbarItems.visible(context) else emptyList()
+        val toolbar: Row? =
+            if (tbItems.isEmpty()) null
+            else Row(tbItems.map { Key(it.label, it.code, it.weight) }, true, 0.75f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
@@ -145,7 +190,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         when (mode) {
             0 -> {
-                if (!searching) rows += toolbar
+                if (!searching && toolbar != null) rows += toolbar
                 if (Prefs.numRow(context) && !searching) rows += Row("1234567890".map { Key(it.toString()) }, true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
@@ -161,7 +206,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 rows += bottom(max, Key("?123", SYM, 1.5f))
             }
             1 -> {
-                if (!searching) rows += toolbar
+                if (!searching && toolbar != null) rows += toolbar
                 rows += Row("1234567890".map { Key(it.toString()) }, true, 1f)
                 rows += Row("@#$%&-+()/".map { Key(it.toString()) }, true, 1f)
                 rows += Row("*\"':;!?،؟".map { Key(it.toString()) } + Key("⌫", DEL), true, 1f)
@@ -181,43 +226,52 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     /** اسم اللغة على المسافة، مع أسهم تدل على إمكانية السحب */
     private fun spaceLabel() =
-        if (Layouts.all.size > 1 && langMode != 2) "‹  ${lang.name}  ›" else lang.name
+        if (Prefs.enabledLangs(context).size > 1 && langMode != 2) "‹  ${lang.name}  ›" else lang.name
 
     private fun switchLang(step: Int) {
+        val en = Prefs.enabledLangs(context)
+        if (en.size <= 1) return
         val n = Layouts.all.size
-        langIdx = (langIdx + step + n) % n
+        var i = langIdx
+        do { i = (i + step + n) % n } while (i !in en)
+        langIdx = i
         Prefs.setLang(context, langIdx)
         shift = 0
         rebuild()
     }
 
     private fun bottom(max: Float, first: Key): Row {
-        val globe = langMode != 1   // زر 🌐 يختفي إذا التبديل بالسحب فقط، والمسافة تتوسّع
+        // زر 🌐 يختفي إذا التبديل بالسحب فقط أو إذا لغة وحدة مفعّلة، والمسافة تتوسّع
+        val globe = langMode != 1 && Prefs.enabledLangs(context).size > 1
+        val emo = !searching && Prefs.emojiKey(context)
         val keys = ArrayList<Key>()
         keys += first
         if (globe) keys += Key("🌐", LANG)
-        if (!searching) keys += Key("😊", EMOJI)
-        val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (!searching) 1f else 0f)
+        if (emo) keys += Key("😊", EMOJI)
+        val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (emo) 1f else 0f)
         keys += Key(spaceLabel(), SPACE, max - used)
         keys += Key(".")
         keys += Key("⏎", ENTER, 1.5f)
         return Row(keys, true, 1f)
     }
 
-    private fun layoutKeys(w: Float) {
+    private fun layoutKeys(fullW: Float) {
+        val w = fullW * Prefs.widthPct(context) / 100f
+        contentW = w
+        x0 = when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
         val unit = context.dp(46) * Prefs.scale(context) * (if (searching) 0.9f else 1f)
         val maxCols = lang.rows[0].size.toFloat()
         var y = padTop
         for (row in rows) {
             val h = unit * row.hf
             if (row.keys.isEmpty()) {
-                gridRect.set(0f, y, w, y + h)
+                gridRect.set(x0, y, x0 + w, y + h)
                 y += h
                 continue
             }
             val sum = row.keys.sumOf { it.weight.toDouble() }.toFloat()
             val uw = if (row.fill) w / sum else w / maxCols
-            var x = if (row.fill) 0f else (w - sum * uw) / 2
+            var x = x0 + (if (row.fill) 0f else (w - sum * uw) / 2)
             for (k in row.keys) {
                 k.r.set(x, y, x + k.weight * uw, y + h)
                 x += k.weight * uw
@@ -260,6 +314,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         c.drawColor(colors.bg)
+        bgBmp?.let { drawBg(c, it) }
         val fs = Prefs.font(context)
         val cat = if (mode == 2) curCat() else -1
         for (row in rows) for (k in row.keys) {
@@ -274,6 +329,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code <= CAT -> colors.bg
                 else -> colors.key
             }
+            if (keyAlpha < 255) keyPaint.alpha = keyAlpha
             c.drawRoundRect(rect, radius, radius, keyPaint)
             if (k.code == SEARCH) {
                 drawMagnifier(c, rect.centerX(), rect.centerY(), rect.height() * 0.6f, colors.text)
@@ -315,7 +371,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val hintCount = 1
 
     private fun hintFor(k: Key): String? {
-        if (!lpEnabled || k.code != 0 || mode != 0) return null
+        if (!lpEnabled || !hintsOn || k.code != 0 || mode != 0) return null
         val a = lang.alts[k.label] ?: return null
         if (a.isEmpty()) return null
         val up = lang.hasCase && shift > 0
@@ -330,7 +386,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun armLongPress(k: Key?) {
         hd.removeCallbacks(longPress)
         if (k != null && altsFor(k).isNotEmpty())
-            hd.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+            hd.postDelayed(longPress, Prefs.longPressDelay(context).toLong())
     }
 
     private fun startPopup() {
@@ -339,12 +395,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (a.isEmpty()) return
         val unit = context.dp(46) * Prefs.scale(context)
         popupKey = k; popupAlts = a; popupSel = -1
-        popupCellW = minOf(maxOf(k.r.width(), context.dp(40).toFloat()), width / a.size.toFloat())
+        popupCellW = minOf(maxOf(k.r.width(), context.dp(40).toFloat()), contentW / a.size.toFloat())
         val w = popupCellW * a.size
-        val left = (k.r.centerX() - w / 2).coerceIn(0f, maxOf(0f, width - w))
+        val left = (k.r.centerX() - w / 2).coerceIn(x0, maxOf(x0, x0 + contentW - w))
         val top = maxOf(0f, k.r.top - unit - gap)
         popupRect.set(left, top, left + w, top + unit)
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        Feedback.tap(this)
         invalidate()
     }
 
@@ -409,11 +465,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             val e = cells[i] ?: continue
             val top = gridRect.top + r * cellH - scrollY
             if (i == pressedCell) {
-                rect.set(col * cellW + gap, top + gap, (col + 1) * cellW - gap, top + cellH - gap)
+                rect.set(gridRect.left + col * cellW + gap, top + gap, gridRect.left + (col + 1) * cellW - gap, top + cellH - gap)
                 keyPaint.color = colors.pressed
                 c.drawRoundRect(rect, radius, radius, keyPaint)
             }
-            c.drawText(e, col * cellW + cellW / 2, top + cellH / 2 - (fm.ascent + fm.descent) / 2, textPaint)
+            c.drawText(e, gridRect.left + col * cellW + cellW / 2, top + cellH / 2 - (fm.ascent + fm.descent) / 2, textPaint)
         }
         c.restore()
     }
@@ -425,7 +481,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun cellAt(x: Float, y: Float): Int {
-        val col = (x / cellW).toInt().coerceIn(0, Emoji.cols - 1)
+        val col = ((x - gridRect.left) / cellW).toInt().coerceIn(0, Emoji.cols - 1)
         val row = ((y - gridRect.top + scrollY) / cellH).toInt()
         val i = row * Emoji.cols + col
         val cs = gCells()
@@ -471,7 +527,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     } else if (!moved) {
                         val i = cellAt(e.x, e.y)
                         if (i >= 0) {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            Feedback.tap(this)
                             gCells()[i]?.let { l.onText(it); Prefs.pushRecentEmoji(context, it) }
                         }
                     } else {
@@ -491,7 +547,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             MotionEvent.ACTION_DOWN -> {
                 pressed = hit(e.x, e.y)
                 pressed?.let {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    Feedback.tap(this, it.code)
                     if (it.code == DEL) { doDelete(); hd.postDelayed(repeat, 400) }
                 }
                 armLongPress(pressed)
@@ -505,7 +561,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     if (!spaceSwiped && abs(e.x - swipeX) > context.dp(40)) {
                         spaceSwiped = true
                         pressed = null
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        Feedback.tap(this)
                         switchLang(if (e.x > swipeX) 1 else -1)
                     }
                     return true
@@ -629,7 +685,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun swipeCat(dir: Int) {
         val t = curCat() + dir
         if (t in 0 until Emoji.tabs.size) {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            Feedback.tap(this)
             jumpTo(t)
         }
     }

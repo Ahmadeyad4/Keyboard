@@ -20,7 +20,7 @@ class SettingsPanel(
     onPreview: (emoji: Boolean) -> Unit
 ) : LinearLayout(ctx) {
 
-    private val c = Colors(ctx.isNight())
+    private val c = Colors(ctx)
     private val body = SettingsBody(ctx, onChange = onPreview, keyboardMode = true)
 
     init {

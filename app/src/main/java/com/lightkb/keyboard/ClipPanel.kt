@@ -28,7 +28,7 @@ class ClipPanel(
     private val onAskText: (Int, String, (String) -> Unit) -> Unit
 ) : LinearLayout(ctx) {
 
-    private val c = Colors(ctx.isNight())
+    private val c = Colors(ctx)
     private val ui = Handler(Looper.getMainLooper())
     private val list = LinearLayout(ctx).apply {
         orientation = VERTICAL

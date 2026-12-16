@@ -28,7 +28,7 @@ class GifPanel(
     private val onSearch: () -> Unit
 ) : LinearLayout(ctx) {
 
-    private val c = Colors(ctx.isNight())
+    private val c = Colors(ctx)
     private val grid = GridLayout(ctx).apply { columnCount = 3 }
     private val msg = TextView(ctx).apply {
         setTextColor(c.text); gravity = Gravity.CENTER; visibility = GONE; setPadding(24, 24, 24, 24)

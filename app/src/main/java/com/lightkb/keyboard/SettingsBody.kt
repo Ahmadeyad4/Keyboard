@@ -1,6 +1,7 @@
 package com.lightkb.keyboard
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Outline
@@ -16,98 +17,6 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-
-/** معاينة مرسومة (تُستخدم بصفحة التطبيق): صف أرقام اختياري + صف حروف + الصف السفلي + صف إيموجي، بنفس الأحجام الحقيقية. */
-class PreviewView(ctx: Context) : View(ctx) {
-    private class K(val label: String, val w: Float = 1f, val special: Boolean = false, val hint: String? = null)
-
-    private val c = Colors(ctx.isNight())
-    private val keyP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.key }
-    private val specP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.special }
-    private val textP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER; color = c.text
-    }
-    private val hintP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.LEFT
-        color = (c.text and 0x00FFFFFF) or (0x99 shl 24)
-    }
-    private val rect = RectF()
-    // حروف اختيرت لأن لكل واحد منها حرف بديل يظهر تحته
-    private val letters = "اويهكجبفقر".map { it.toString() }
-    private val sample = listOf("😀", "🐶", "🍔", "🚗", "⚽", "🏁", "🇮🇶", "❤️", "👍", "🔥", "🎉")
-
-    fun refresh() { requestLayout(); invalidate() }
-    private fun unit() = context.dp(46) * Prefs.scale(context)
-    private fun emojiH() = unit() * Prefs.emoji(context)
-    private fun numH() = if (Prefs.numRow(context)) unit() * 0.85f else 0f
-
-    override fun onMeasure(w: Int, h: Int) {
-        val total = context.dp(4) + numH() + unit() * 2 + emojiH() + context.dp(8)
-        setMeasuredDimension(MeasureSpec.getSize(w), total.toInt())
-    }
-
-    private fun drawRow(cv: Canvas, y: Float, h: Float, keys: List<K>, gap: Float) {
-        val fs = Prefs.font(context)
-        val sum = keys.sumOf { it.w.toDouble() }.toFloat()
-        val uw = width / sum
-        var x = 0f
-        for (k in keys) {
-            rect.set(x + gap, y + gap, x + k.w * uw - gap, y + h - gap)
-            cv.drawRoundRect(rect, gap * 2.3f, gap * 2.3f, if (k.special) specP else keyP)
-            val small = k.special || k.label.length > 1
-            textP.textSize = minOf(rect.height() * (if (small) 0.30f else 0.42f) * fs, rect.height() * 0.8f)
-            val fm = textP.fontMetrics
-            val dy = if (k.hint != null) rect.height() * 0.05f else 0f
-            cv.drawText(k.label, rect.centerX(), rect.centerY() + dy - (fm.ascent + fm.descent) / 2, textP)
-            if (k.hint != null) {
-                hintP.textSize = minOf(rect.height() * 0.25f * fs, rect.height() * 0.32f)
-                val hm = hintP.fontMetrics
-                cv.drawText(k.hint, rect.left + rect.width() * 0.10f, rect.top + rect.height() * 0.07f - hm.ascent, hintP)
-            }
-            x += k.w * uw
-        }
-    }
-
-    override fun onDraw(cv: Canvas) {
-        cv.drawColor(c.bg)
-        val gap = context.dp(3).toFloat()
-        val u = unit()
-        var y = context.dp(4).toFloat()
-
-        if (Prefs.numRow(context)) {
-            drawRow(cv, y, u * 0.85f, "1234567890".map { K(it.toString()) }, gap)
-            y += u * 0.85f
-        }
-
-        val showHints = Prefs.longPress(context)
-        val alts = Layouts.all.getOrNull(1)?.alts ?: emptyMap()
-        drawRow(cv, y, u, letters.map { l -> K(l, hint = if (showHints) alts[l]?.take(1) else null) }, gap)
-        y += u
-
-        // الصف السفلي يتبع خيار تبديل اللغة (زر 🌐 يختفي إذا سحب المسافة فقط)
-        val mode = Prefs.langMode(context)
-        val name = Layouts.all[Prefs.lang(context).coerceIn(0, Layouts.all.size - 1)].name
-        val label = if (mode != 2) "‹  $name  ›" else name
-        val keys = ArrayList<K>()
-        keys += K("?123", 1.5f, true)
-        if (mode != 1) keys += K("🌐", 1f, true)
-        keys += K("😊", 1f, true)
-        keys += K(label, if (mode != 1) 4f else 5f)
-        keys += K(".")
-        keys += K("⏎", 1.5f, true)
-        drawRow(cv, y, u, keys, gap)
-        y += u + gap
-
-        // صف إيموجي
-        val cols = Prefs.emojiCols(context)
-        val cw = width / cols.toFloat(); val ch = emojiH()
-        textP.textSize = minOf(cw, ch) * 0.62f
-        val fm = textP.fontMetrics
-        for (i in 0 until minOf(cols, sample.size)) {
-            cv.drawText(sample[i], i * cw + cw / 2, y + ch / 2 - (fm.ascent + fm.descent) / 2, textP)
-        }
-    }
-}
 
 class RowViews(val view: LinearLayout, val title: TextView, val sub: TextView)
 
@@ -156,7 +65,7 @@ class ListUi(private val ctx: Context, val c: Colors, private val compact: Boole
 
     fun row(
         title: String, sub: String?, trailing: View? = null,
-        titleColor: Int = c.text, onClick: (() -> Unit)? = null
+        titleColor: Int = c.ui, onClick: (() -> Unit)? = null
     ): RowViews {
         val v = ctx.dp(if (compact) 6 else 10)
         val row = LinearLayout(ctx).apply {
@@ -195,12 +104,11 @@ class SettingsBody(
     private val keyboardMode: Boolean = false
 ) : LinearLayout(ctx) {
 
-    private val c = Colors(ctx.isNight())
+    private val c = Colors(ctx)
     private val ui = ListUi(ctx, c, keyboardMode)
     private val sliders = ArrayList<SeekBar>()
     private val subs = ArrayList<TextView>()
     private val boxes = ArrayList<Pair<View, TextView>>()
-    private val preview = if (!keyboardMode) PreviewView(ctx) else null
     private val cardOpts = ui.card()
     private val cardSize = ui.card()
     private var scroll: ScrollView? = null
@@ -223,6 +131,16 @@ class SettingsBody(
         val swLp = ui.switch(Prefs.longPress(ctx)) { Prefs.setLongPress(ctx, it); notifyChange(false) }
         ui.add(cardOpts, ui.row("الضغط المطوّل على الحرف", "أ إ ة گ چ …", swLp) { swLp.toggle() }.view)
 
+        if (keyboardMode) {
+            val swVib = ui.switch(Prefs.vibrate(ctx)) { Prefs.setVibrate(ctx, it) }
+            ui.add(cardOpts, ui.row("الاهتزاز", null, swVib) { swVib.toggle() }.view)
+            val swSnd = ui.switch(Prefs.sound(ctx)) { Prefs.setSound(ctx, it) }
+            ui.add(cardOpts, ui.row("صوت الضغط", null, swSnd) { swSnd.toggle() }.view)
+            ui.add(cardOpts, ui.row("كل الإعدادات", "الثيمات والألوان وشريط الأدوات واللغات…", ui.chevron()) {
+                ctx.startActivity(Intent(ctx, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.view)
+        }
+
         // ---- بطاقة «الحجم» (اضغط الصف ينفتح شريطه) ----
         sizeRow("حجم الحروف", Prefs.font(ctx), false) { Prefs.setFont(ctx, it) }
         sizeRow("حجم الإيموجي", Prefs.emoji(ctx), true) { Prefs.setEmoji(ctx, it) }
@@ -242,25 +160,10 @@ class SettingsBody(
             tabSize.setOnClickListener { selectTab(true) }
             tabOpts.setOnClickListener { selectTab(false) }
             selectTab(true)
-        } else {
-            addView(ui.header("المعاينة"))
-            preview?.let { pv ->
-                pv.outlineProvider = object : ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, ctx.dp(14).toFloat())
-                    }
-                }
-                pv.clipToOutline = true
-                addView(pv, LayoutParams(MATCH, WRAP))
-            }
-            addView(ui.header("اللغة والكتابة"))
-            addView(cardOpts, LayoutParams(MATCH, WRAP))
-            addView(ui.header("الحجم"))
-            addView(cardSize, LayoutParams(MATCH, WRAP))
         }
     }
 
-    private fun notifyChange(emoji: Boolean) { preview?.refresh(); onChange(emoji) }
+    private fun notifyChange(emoji: Boolean) { onChange(emoji) }
 
     private fun langText() = when (Prefs.langMode(context)) {
         1 -> "سحب المسافة فقط"

@@ -26,6 +26,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var settings: SettingsPanel
     private lateinit var clip: ClipPanel
     private val ui = Handler(Looper.getMainLooper())
+    private var themeSig = ""
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
@@ -41,6 +42,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onCreateInputView(): View {
+        themeSig = Prefs.themeSig(this)
         kv = KeyboardView(this, this)
         gif = GifPanel(this, onBack = { showPanel(null) }, onPick = { sendGif(it) }, onSearch = { startGifSearch() })
         settings = SettingsPanel(this, onBack = { closeSettings() }, onPreview = { emoji ->
@@ -70,16 +72,30 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!::kv.isInitialized) return
+        // تغيّر المظهر من الإعدادات: نعيد بناء كل اللوحات (حافظة، GIF…) بالألوان الجديدة
+        if (themeSig != Prefs.themeSig(this)) setInputView(onCreateInputView())
         if (::clip.isInitialized) clip.reset()
         showPanel(null)
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) 1 else 0
-        val cap = cls == InputType.TYPE_CLASS_TEXT &&
+        val cap = Prefs.autoCap(this) && cls == InputType.TYPE_CLASS_TEXT &&
                 currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
         kv.startInput(mode, cap)
     }
 
-    override fun onText(s: String) { currentInputConnection?.commitText(s, 1) }
+    override fun onText(s: String) {
+        val ic = currentInputConnection ?: return
+        // مسافتين = نقطة + مسافة (إذا مفعّلة بالإعدادات)
+        if (s == " " && Prefs.doubleSpace(this)) {
+            val b = ic.getTextBeforeCursor(2, 0)
+            if (b != null && b.length == 2 && b[1] == ' ' && b[0].isLetterOrDigit()) {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(". ", 1)
+                return
+            }
+        }
+        ic.commitText(s, 1)
+    }
 
     override fun onDelete() { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
 
