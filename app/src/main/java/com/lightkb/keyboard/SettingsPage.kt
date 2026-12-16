@@ -406,8 +406,26 @@ class SettingsPage(
             }
             setOnClickListener { tap() }
         }
+        // الكيبورد الحقيقي نفسه (الثيم والحجم والخط)، بس الضغطة تختار الحرف
+        val preview = KeyboardView(act, object : KeyboardView.Listener {
+            override fun onText(s: String) {}
+            override fun onDelete() {}
+            override fun onEnter() {}
+            override fun onGif() {}
+            override fun onSettings() {}
+            override fun onClipboard() {}
+            override fun onPasteSuggestion(item: ClipItem) {}
+            override fun onSuggestionClosed() {}
+            override fun onPickWord(w: String) {}
+            override fun onCursor(dir: Int) {}
+            override fun onSearchQuery(q: String) {}
+            override fun onSearchSubmit(kind: Int, q: String) {}
+            override fun onSearchClosed(kind: Int) {}
+        })
+        preview.showLang(lang)
         fun draw() {
             box.removeAllViews()
+            preview.picked = key
             val list = Prefs.alts(act, lang, key).toMutableList()
             fun save() { Prefs.setAlts(act, lang, key, list.joinToString("")); onChange(false); draw() }
 
@@ -433,23 +451,24 @@ class SettingsPage(
             }, LinearLayout.LayoutParams(act.dp(90), act.dp(40)))
             box.addView(add)
 
-            for (row in lang.rows + listOf(listOf("."))) {
-                val line = LinearLayout(act).apply { gravity = Gravity.CENTER }
-                val width = lang.rows.maxOf { it.size }
-                line.weightSum = width.toFloat()
-                for (k in row) line.addView(cell(k, k == key, 18f) { key = k; draw() },
-                    LinearLayout.LayoutParams(0, act.dp(44), 1f))
-                box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
-            }
             box.addView(cell("↺ رجّع «$key» للافتراضي", false, 14f) {
                 Prefs.resetAlts(act, lang, key); onChange(false); draw()
             }, LinearLayout.LayoutParams(MATCH, act.dp(40)).apply { topMargin = act.dp(8) })
         }
+        preview.onPick = { key = it; draw() }
         draw()
-        AlertDialog.Builder(act, dialogTheme()).setTitle("الحروف البديلة")
-            .setView(android.widget.ScrollView(act).apply { addView(box) })
+        val all = LinearLayout(act).apply {
+            orientation = VERTICAL
+            addView(android.widget.ScrollView(act).apply { addView(box) }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
+            addView(preview, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val dialog = AlertDialog.Builder(act, dialogTheme()).setTitle("الحروف البديلة")
+            .setView(all)
             .setPositiveButton("تم", null)
             .show()
+        // بعرض الشاشة كله حتى يطلع الكيبورد بحجمه الحقيقي
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.page))
+        dialog.window?.setLayout(MATCH, WRAP)
     }
 
     /** التشكيل يُعرض فوق تطويل حتى يبين */

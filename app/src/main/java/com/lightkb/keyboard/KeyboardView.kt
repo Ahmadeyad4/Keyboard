@@ -248,6 +248,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         setSuggestion(null)
     }
 
+    /** وضع الاختيار (لمحرر الحروف البديلة): الضغطة تختار الحرف وما تكتبه */
+    var onPick: ((String) -> Unit)? = null
+    var picked: String? = null
+        set(v) { field = v; invalidate() }
+
+    /** يعرض لغة معينة بدون ما يغيّر اللغة المحفوظة */
+    fun showLang(x: Layouts.Lang) {
+        langIdx = Layouts.all.indexOf(x)
+        mode = 0
+        rebuild()
+    }
+
     fun rebuild() {
         hd.removeCallbacks(longPress); clearPopup()
         applyTheme()
@@ -426,6 +438,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
             keyPaint.color = when {
                 k === pressed -> colors.pressed
+                k.code == 0 && k.label == picked -> colors.pressed
                 k.code <= TLANG && k.code > TLANG - TR_LANGS.size && TR_LANGS[TLANG - k.code].first == targetLang -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
                 k.code <= CAT && CAT - k.code == cat -> colors.pressed
@@ -622,6 +635,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         touchX = e.x; touchY = e.y
+        val pick = onPick
+        if (pick != null) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                val k = hit(e.x, e.y)
+                if (k != null && k.code == 0 && Layouts.otherDigit(k.label) == null) pick(k.label)
+            }
+            return true
+        }
         // ---- شبكة الإيموجي: سحب عمودي، سحب أفقي لتبديل المجموعة، أو ضغط ----
         if (gridOn() && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
             when (e.actionMasked) {
