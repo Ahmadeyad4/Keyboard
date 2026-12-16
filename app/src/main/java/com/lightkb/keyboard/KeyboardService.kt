@@ -148,6 +148,16 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onDelete() { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
 
+    override fun onDeleteWord() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(60, 0) ?: return
+        if (before.isEmpty() || !ic.getSelectedText(0).isNullOrEmpty()) { onDelete(); return }
+        val t = before.toString().trimEnd()
+        var keep = t.dropLastWhile { Words.isWordChar(it) }.length
+        if (keep == t.length && keep > 0) keep--   // رمز أو رقم: نمسحه وحده
+        ic.deleteSurroundingText(before.length - keep, 0)
+    }
+
     override fun onEnter() {
         learnCurrent()
         val ei = currentInputEditorInfo

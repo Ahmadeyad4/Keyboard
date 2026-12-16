@@ -25,6 +25,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     interface Listener {
         fun onText(s: String)
         fun onDelete()
+        fun onDeleteWord() {}          // سحب من ⌫ لليسار
         fun onEnter()
         fun onGif()
         fun onSettings()
@@ -89,6 +90,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var words: List<String> = emptyList()
     private var cursorMode = false
     private var cursorX = 0f
+    private var delX = 0f   // بداية سحبة مسح الكلمة
     private val cursorStart = Runnable {
         if (spaceTrack && !spaceSwiped && !searching) { cursorMode = true; Feedback.tap(this) }
     }
@@ -635,7 +637,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
                 armLongPress(pressed)
                 spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
-                cursorMode = false
+                cursorMode = false; delX = e.x
                 hd.removeCallbacks(cursorStart)
                 if (spaceTrack) hd.postDelayed(cursorStart, 350)
                 invalidate()
@@ -660,6 +662,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                         switchLang(if (e.x > swipeX) 1 else -1)
                     }
                     return true
+                }
+                if (pressed?.code == DEL && !searching && delX - e.x > context.dp(36)) {
+                    hd.removeCallbacks(repeat)
+                    delX = e.x
+                    Feedback.tap(this, DEL)
+                    l.onDeleteWord()
                 }
                 val h = hit(e.x, e.y)
                 if (pressed?.code != DEL && h !== pressed) { pressed = h; armLongPress(h); invalidate() }
