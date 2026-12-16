@@ -48,19 +48,19 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             kv.mode = if (emoji) 2 else 0
             kv.rebuild()
         })
-        clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) })
+        clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) }, onAskName = { askName(it) })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
         clip.visibility = View.GONE
         val stack = FrameLayout(this).apply {
             addView(kv, FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(clip)
         }
         // الإعدادات فوق، والكيبورد تحتها يبقى ظاهر ويتغيّر مباشرة
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(settings, LinearLayout.LayoutParams(MATCH, WRAP))
-            addView(gif, LinearLayout.LayoutParams(MATCH, WRAP))   // فوق الكيبورد حتى يظهر مع بحث الـ GIF
+            addView(gif, LinearLayout.LayoutParams(MATCH, WRAP))   // فوق الكيبورد حتى يظهر مع البحث
+            addView(clip, LinearLayout.LayoutParams(MATCH, WRAP))  // نفس الشي للحافظة (كتابة اسم قائمة)
             addView(stack, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
@@ -70,6 +70,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!::kv.isInitialized) return
+        if (::clip.isInitialized) clip.reset()
         showPanel(null)
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) 1 else 0
@@ -105,8 +106,33 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onSearchQuery(q: String) { gif.search(q) }
-    override fun onSearchSubmit(q: String) { gif.search(q, now = true) }
-    override fun onSearchClosed(kind: Int) { if (kind == 2) showPanel(gif) }
+    override fun onSearchSubmit(kind: Int, q: String) {
+        if (kind == 2) { gif.search(q, now = true); return }
+        if (kind == 3) {
+            val name = q.trim()
+            if (name.isEmpty()) return
+            val cb = nameCb; nameCb = null
+            clip.banner(null)
+            cb?.invoke(name)
+            showPanel(clip)
+        }
+    }
+
+    override fun onSearchClosed(kind: Int) {
+        if (kind == 2) showPanel(gif)
+        else if (kind == 3) { nameCb = null; clip.banner(null); showPanel(clip) }
+    }
+
+    // ---------- كتابة اسم قائمة بالحافظة: لوحة الحافظة فوق + الكيبورد بوضع كتابة تحتها ----------
+    private var nameCb: ((String) -> Unit)? = null
+
+    private fun askName(cb: (String) -> Unit) {
+        nameCb = cb
+        clip.layoutParams = LinearLayout.LayoutParams(MATCH, dp(170))
+        clip.visibility = View.VISIBLE
+        kv.visibility = View.VISIBLE
+        kv.beginSearch(3)
+    }
 
     private var modeBeforeSettings = 0
 
@@ -129,7 +155,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (kv.searching) kv.endSearch()   // أي تبديل لوحة ينهي البحث
         if (p != null && kv.visibility == View.VISIBLE) {
             val h = maxOf(kv.normalHeight, minH)
-            p.layoutParams = if (p === gif) LinearLayout.LayoutParams(MATCH, h) else FrameLayout.LayoutParams(MATCH, h)
+            p.layoutParams = LinearLayout.LayoutParams(MATCH, h)
         }
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
         settings.visibility = View.GONE

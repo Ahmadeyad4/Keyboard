@@ -26,8 +26,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onSettings()
         fun onClipboard()
         fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
-        fun onSearchSubmit(q: String)     // GIF: زر ⏎
-        fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF)
+        fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 كتابة اسم قائمة)
+        fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF، 3 اسم قائمة)
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
@@ -567,6 +567,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun emit(s: String) {
         if (!searching) { l.onText(s); return }
         if (s.isBlank() && (query.isEmpty() || query.endsWith(' '))) return
+        if (searchKind == 3 && query.length >= 30) return
         query.append(s)
         onQuery()
     }
@@ -586,17 +587,17 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             resCells = Array(r.size) { r[it] }
             scroller.forceFinished(true)
             scrollY = 0f
-        } else {
+        } else if (searchKind == 2) {
             l.onSearchQuery(q)
         }
         invalidate()
     }
 
     private fun searchSubmit() {
-        if (searchKind == 2) l.onSearchSubmit(query.toString())
+        if (searchKind >= 2) l.onSearchSubmit(searchKind, query.toString())
     }
 
-    /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF) */
+    /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF)، 3 = كتابة اسم قائمة بالحافظة */
     fun beginSearch(kind: Int) {
         if (!searching) { savedMode = mode; savedScroll = scrollY }
         searching = true; searchKind = kind
@@ -642,7 +643,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         var s = query.toString()
         if (s.isEmpty()) {
             barPaint.color = (colors.text and 0x00FFFFFF) or (0x80 shl 24)
-            s = if (searchKind == 2) "ابحث عن GIF…" else "ابحث عن إيموجي…"
+            s = when (searchKind) { 2 -> "ابحث عن GIF…"; 3 -> "اسم القائمة…"; else -> "ابحث عن إيموجي…" }
         } else {
             barPaint.color = colors.text
             while (s.length > 1 && barPaint.measureText(s) > avail) s = s.substring(1)
