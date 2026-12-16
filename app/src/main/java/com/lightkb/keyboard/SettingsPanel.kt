@@ -10,7 +10,7 @@ import android.widget.TextView
 
 /**
  * لوحة الإعدادات داخل الكيبورد (تظهر فوق الكيبورد الحقيقي، وهو المعاينة).
- * المحتوى نفسه الموجود بصفحة التطبيق (SizeSettingsView)، وهنا بس نضيف الشريط العلوي.
+ * المحتوى نفسه الموجود بصفحة التطبيق (SettingsBody)، وهنا بس نضيف الشريط العلوي.
  * onBack: رجوع للكتابة.
  * onPreview(true): اعرض شبكة الإيموجي، false: اعرض الحروف.
  */
@@ -21,7 +21,7 @@ class SettingsPanel(
 ) : LinearLayout(ctx) {
 
     private val c = Colors(ctx.isNight())
-    private val body = SizeSettingsView(ctx, onChange = onPreview, keyboardMode = true)
+    private val body = SettingsBody(ctx, onChange = onPreview, keyboardMode = true)
 
     init {
         orientation = VERTICAL

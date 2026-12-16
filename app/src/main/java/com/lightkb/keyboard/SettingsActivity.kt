@@ -53,7 +53,7 @@ class SettingsActivity : Activity() {
         root.addView(act)
 
         // ---- الإعدادات: نفس الكود اللي بلوحة المسنن داخل الكيبورد ----
-        root.addView(SizeSettingsView(this))
+        root.addView(SettingsBody(this))
 
         // ---- التحديث ----
         root.addView(list.header("التحديث"))
