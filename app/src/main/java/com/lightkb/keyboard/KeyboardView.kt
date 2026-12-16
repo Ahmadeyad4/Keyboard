@@ -26,7 +26,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onSettings()
         fun onClipboard()
         fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
-        fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 كتابة اسم قائمة)
+        fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 اسم قائمة، 4 ملاحظة)
         fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF، 3 اسم قائمة)
     }
 
@@ -472,7 +472,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                         val i = cellAt(e.x, e.y)
                         if (i >= 0) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            gCells()[i]?.let { l.onText(it) }
+                            gCells()[i]?.let { l.onText(it); Prefs.pushRecentEmoji(context, it) }
                         }
                     } else {
                         vt?.computeCurrentVelocity(1000)
@@ -568,6 +568,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (!searching) { l.onText(s); return }
         if (s.isBlank() && (query.isEmpty() || query.endsWith(' '))) return
         if (searchKind == 3 && query.length >= 30) return
+        if (searchKind == 4 && query.length >= 500) return
         query.append(s)
         onQuery()
     }
@@ -597,11 +598,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (searchKind >= 2) l.onSearchSubmit(searchKind, query.toString())
     }
 
-    /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF)، 3 = كتابة اسم قائمة بالحافظة */
-    fun beginSearch(kind: Int) {
+    /** kind: 1 = بحث إيموجي، 2 = بحث GIF (النتائج تظهر بلوحة الـ GIF)، 3 = كتابة اسم قائمة، 4 = كتابة ملاحظة (بالحافظة) */
+    fun beginSearch(kind: Int, initial: String = "") {
         if (!searching) { savedMode = mode; savedScroll = scrollY }
         searching = true; searchKind = kind
         query.setLength(0); resCells = emptyArray(); scrollY = 0f
+        if (initial.isNotEmpty()) query.append(initial)
         scroller.forceFinished(true)
         if (kind == 1) try { Emoji.load(context) } catch (e: Exception) { }
         mode = 0; shift = 0
@@ -643,7 +645,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         var s = query.toString()
         if (s.isEmpty()) {
             barPaint.color = (colors.text and 0x00FFFFFF) or (0x80 shl 24)
-            s = when (searchKind) { 2 -> "ابحث عن GIF…"; 3 -> "اسم القائمة…"; else -> "ابحث عن إيموجي…" }
+            s = when (searchKind) { 2 -> "ابحث عن GIF…"; 3 -> "اسم القائمة…"; 4 -> "اكتب الملاحظة…"; else -> "ابحث عن إيموجي…" }
         } else {
             barPaint.color = colors.text
             while (s.length > 1 && barPaint.measureText(s) > avail) s = s.substring(1)
@@ -677,7 +679,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             LANG -> switchLang(1)
             SYM -> { mode = 1; rebuild() }
             ABC -> { mode = 0; rebuild() }
-            EMOJI -> { mode = 2; rebuild() }
+            EMOJI -> { Emoji.refreshRecent(context); mode = 2; rebuild() }
             GIF -> l.onGif()
             SETTINGS -> l.onSettings()
             CLIP -> l.onClipboard()

@@ -48,7 +48,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             kv.mode = if (emoji) 2 else 0
             kv.rebuild()
         })
-        clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) }, onAskName = { askName(it) })
+        clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) }, onAskText = { k, init, cb -> askText(k, init, cb) })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
         clip.visibility = View.GONE
@@ -108,7 +108,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onSearchQuery(q: String) { gif.search(q) }
     override fun onSearchSubmit(kind: Int, q: String) {
         if (kind == 2) { gif.search(q, now = true); return }
-        if (kind == 3) {
+        if (kind == 3 || kind == 4) {
             val name = q.trim()
             if (name.isEmpty()) return
             val cb = nameCb; nameCb = null
@@ -120,18 +120,18 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onSearchClosed(kind: Int) {
         if (kind == 2) showPanel(gif)
-        else if (kind == 3) { nameCb = null; clip.banner(null); showPanel(clip) }
+        else if (kind == 3 || kind == 4) { nameCb = null; clip.banner(null); showPanel(clip) }
     }
 
-    // ---------- كتابة اسم قائمة بالحافظة: لوحة الحافظة فوق + الكيبورد بوضع كتابة تحتها ----------
+    // ---------- كتابة اسم قائمة أو ملاحظة بالحافظة: لوحة الحافظة فوق + الكيبورد بوضع كتابة تحتها ----------
     private var nameCb: ((String) -> Unit)? = null
 
-    private fun askName(cb: (String) -> Unit) {
+    private fun askText(kind: Int, initial: String, cb: (String) -> Unit) {
         nameCb = cb
         clip.layoutParams = LinearLayout.LayoutParams(MATCH, dp(170))
         clip.visibility = View.VISIBLE
         kv.visibility = View.VISIBLE
-        kv.beginSearch(3)
+        kv.beginSearch(kind, initial)
     }
 
     private var modeBeforeSettings = 0

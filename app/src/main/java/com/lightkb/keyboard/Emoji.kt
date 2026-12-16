@@ -6,11 +6,18 @@ import android.graphics.Paint
 /**
  * قائمة الإيموجي الرسمية (Unicode/CLDR) مقسمة لتصنيفات. تنحمل مرة وحدة عند فتح لوحة الإيموجي.
  * الإيموجي اللي جهازك ما يدعمه ينحذف تلقائياً (ما عدا الأعلام) حتى ما تطلع مربعات.
+ * أول تبويب (🕘) = آخر ما استخدمت.
  */
 object Emoji {
-    // وجوه، أشخاص، حيوانات، أكل، سفر، أنشطة، أشياء، رموز، أعلام
-    val tabs = listOf("😀", "👋", "🐶", "🍔", "🚗", "⚽", "💡", "🔣", "🏁")
-    private const val FLAGS = 8
+    // مؤخراً، وجوه، أشخاص، حيوانات، أكل، سفر، أنشطة، أشياء، رموز، أعلام
+    val tabs = listOf("🕘", "😀", "👋", "🐶", "🍔", "🚗", "⚽", "💡", "🔣", "🏁")
+    private const val FLAGS = 8   // رقم الأعلام ضمن ملف البيانات (بدون تبويب مؤخراً)
+
+    // تظهر بتبويب مؤخراً إذا ما استخدمت إيموجي بعد
+    private val DEFAULT_RECENT = listOf(
+        "😂", "❤️", "👍", "🙏", "😍", "😭", "🔥", "😊", "🥰", "😘", "🤣", "👌",
+        "😁", "💔", "🌹", "🎉", "😅", "🤝", "✨", "💪", "🤲", "🌷", "😢", "😎"
+    )
 
     var cols = 8                      // عدد الأعمدة الحالي (يتغير مع حجم الإيموجي)
         private set
@@ -20,15 +27,18 @@ object Emoji {
         private set
 
     private var groups: List<List<String>> = emptyList()
+    private var recent: List<String> = DEFAULT_RECENT
     private var loaded = false
 
     /** كل الإيموجي المحمّل (للبحث) */
     fun allEmoji(): List<String> = groups.flatten()
 
-    @Suppress("UNUSED_PARAMETER")
+    private fun readRecent(ctx: Context): List<String> =
+        Prefs.recentEmoji(ctx).ifEmpty { DEFAULT_RECENT }
+
     fun load(ctx: Context) {
         if (loaded) return
-        val raw = Array(tabs.size) { ArrayList<String>() }
+        val raw = Array(tabs.size - 1) { ArrayList<String>() }
         try {
             var g = 0
             for (line in EmojiData.text().lineSequence()) {
@@ -52,9 +62,21 @@ object Emoji {
             // وأي تصنيف الفلتر يحذف أغلبه نعرضه كامل
             if (gi == FLAGS || ok.size * 3 < gr.size) gr else ok
         }
+        recent = readRecent(ctx)
         loaded = true
         cols = 0   // نجبر layout يشتغل أول مرة
         layout(8)
+    }
+
+    /** يحدّث تبويب مؤخراً. نستدعيه عند فتح لوحة الإيموجي فقط (مو بكل ضغطة) حتى ما تنزاح الشبكة وانت تتصفح. */
+    fun refreshRecent(ctx: Context) {
+        if (!loaded) return
+        val r = readRecent(ctx)
+        if (r == recent) return
+        recent = r
+        val c = cols
+        cols = 0
+        layout(c)
     }
 
     /** يرتب الإيموجي بشبكة فيها c عمود. كل تصنيف يبدأ بصف جديد. */
@@ -63,9 +85,12 @@ object Emoji {
         cols = c
         val list = ArrayList<String?>()
         val starts = IntArray(tabs.size)
-        for (gi in groups.indices) {
-            starts[gi] = list.size / c
-            list.addAll(groups[gi])
+        val all = ArrayList<List<String>>()
+        all.add(recent)
+        all.addAll(groups)
+        for (gi in all.indices) {
+            if (gi < starts.size) starts[gi] = list.size / c
+            list.addAll(all[gi])
             while (list.size % c != 0) list.add(null)
         }
         cells = list.toTypedArray()

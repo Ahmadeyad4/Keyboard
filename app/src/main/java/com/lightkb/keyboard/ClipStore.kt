@@ -8,7 +8,7 @@ import java.io.File
 
 /** group = 0 يعني القائمة الرئيسية (المنسوخات)، وغير ذلك رقم قائمة أنشأها المستخدم */
 class ClipItem(
-    val id: Long, val type: Int, val data: String, val mime: String,
+    val id: Long, val type: Int, var data: String, val mime: String,
     var pinned: Boolean, var group: Long = 0L
 )
 
@@ -104,6 +104,26 @@ object ClipStore {
         if (old != null) items.remove(old)
         items.add(0, ClipItem(nextId(), TEXT, t, "text/plain", old?.pinned ?: false))
         trim(ctx); save(ctx)
+    }
+
+    /** يضيف ملاحظة/نص لقائمة معينة */
+    @Synchronized fun addTextTo(ctx: Context, group: Long, t: String) {
+        ensure(ctx)
+        val s = t.trim()
+        if (s.isEmpty() || s.length > 100_000) return
+        items.removeAll { it.group == group && it.type == TEXT && it.data == s }
+        items.add(0, ClipItem(nextId(), TEXT, s, "text/plain", false, group))
+        if (group == 0L) trim(ctx)
+        save(ctx)
+    }
+
+    /** يعدّل نص عنصر موجود */
+    @Synchronized fun editText(ctx: Context, id: Long, t: String) {
+        ensure(ctx)
+        val s = t.trim()
+        if (s.isEmpty()) return
+        items.firstOrNull { it.id == id && it.type == TEXT }?.data = s
+        save(ctx)
     }
 
     /** ينسخ الصورة لمجلد التطبيق (لأن رابط الحافظة مؤقت). يرجع true إذا نجح. */

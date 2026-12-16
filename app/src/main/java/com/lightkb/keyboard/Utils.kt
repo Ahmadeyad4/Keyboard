@@ -63,6 +63,15 @@ object Prefs {
     /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */
     fun langMode(c: Context) = sp(c).getInt("langmode", 0).coerceIn(0, 2)
     fun setLangMode(c: Context, v: Int) = sp(c).edit().putInt("langmode", v.coerceIn(0, 2)).apply()
+    /** آخر الإيموجي المستخدمة (الأحدث أولاً، أقصى 32) */
+    fun recentEmoji(c: Context): List<String> =
+        (sp(c).getString("recent_emoji", "") ?: "").split('\n').filter { it.isNotEmpty() }
+    fun pushRecentEmoji(c: Context, e: String) {
+        val l = ArrayList(recentEmoji(c))
+        l.remove(e); l.add(0, e)
+        while (l.size > 32) l.removeAt(l.size - 1)
+        sp(c).edit().putString("recent_emoji", l.joinToString("\n")).apply()
+    }
     fun lang(c: Context) = sp(c).getInt("lang", 0)
     fun setLang(c: Context, i: Int) = sp(c).edit().putInt("lang", i).apply()
 }

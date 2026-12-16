@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -15,7 +17,10 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.net.URLEncoder
 
-/** لوحة GIF بسيطة من GIPHY: ما تنحمل إلا إذا ضغطت زر GIF. */
+/**
+ * لوحة GIF بسيطة من GIPHY: ما تنحمل إلا إذا ضغطت زر GIF.
+ * ⭐ المفضلة، 🕘 آخر ما أرسلت. ضغطة مطوّلة ع أي GIF = إضافة/إزالة من المفضلة.
+ */
 class GifPanel(
     ctx: Context,
     private val onBack: () -> Unit,
@@ -34,6 +39,11 @@ class GifPanel(
     private val scroll = ScrollView(ctx)
     private var pending: String? = null
     private val debounce = Runnable { load(pending) }
+    private var curView = 0            // 0 عادي/بحث، 1 مفضلة، 2 الأخيرة
+    private var flashId = 0
+    private val cache = LruCache<String, Bitmap>(80)
+    private val favEmpty = "ما عندك مفضلة بعد\nاضغط مطوّلاً ع أي GIF لإضافته ⭐"
+    private val recEmpty = "ما أرسلت GIF بعد"
 
     init {
         orientation = VERTICAL
@@ -44,6 +54,8 @@ class GifPanel(
         bar.addView(SearchIconView(ctx, c.text).apply { setOnClickListener { onSearch() } },
             LayoutParams(ctx.dp(44), MATCH))
         val chips = LinearLayout(ctx)
+        chips.addView(chip("⭐") { showRefs(GifStore.favorites(context), favEmpty, 1) })
+        chips.addView(chip("🕘") { showRefs(GifStore.recents(context), recEmpty, 2) })
         val cats = listOf<Pair<String, String?>>(
             "🔥" to null, "❤️" to "love", "😂" to "funny", "😢" to "sad",
             "😮" to "wow", "😡" to "angry", "👍" to "ok", "🎉" to "party"
@@ -80,8 +92,43 @@ class GifPanel(
         msg.visibility = if (t == null) GONE else VISIBLE
     }
 
+    /** رسالة قصيرة تختفي لحالها */
+    private fun flash(t: String) {
+        val id = ++flashId
+        say(t)
+        ui.postDelayed({ if (id == flashId && msg.text.toString() == t) say(null) }, 1500)
+    }
+
+    private fun thumb(url: String): Bitmap? {
+        cache.get(url)?.let { return it }
+        return try {
+            val b = openUrl(url).use { BitmapFactory.decodeStream(it) }
+            if (b != null) cache.put(url, b)
+            b
+        } catch (e: Exception) { null }
+    }
+
+    /** يعرض GIF محفوظة (مفضلة أو أخيرة) */
+    private fun showRefs(refs: List<GifRef>, empty: String, v: Int) {
+        val my = ++token
+        curView = v
+        ui.removeCallbacks(debounce)
+        grid.removeAllViews()
+        scroll.scrollTo(0, 0)
+        if (refs.isEmpty()) { say(empty); return }
+        say(null)
+        Thread {
+            for (r in refs) {
+                if (my != token) return@Thread
+                val bmp = thumb(r.prev) ?: continue
+                ui.post { if (my == token) addThumb(bmp, r) }
+            }
+        }.start()
+    }
+
     private fun load(q: String?) {
         val my = ++token
+        curView = 0
         grid.removeAllViews()
         scroll.scrollTo(0, 0)
         if (BuildConfig.GIPHY_KEY.isEmpty()) {
@@ -95,14 +142,16 @@ class GifPanel(
                 val path = if (q == null) "trending?" else "search?q=${URLEncoder.encode(q, "UTF-8")}&${if (ar) "lang=ar&" else ""}"
                 val url = "https://api.giphy.com/v1/gifs/${path}api_key=${BuildConfig.GIPHY_KEY}&limit=18&rating=g"
                 val data = JSONObject(openUrl(url).bufferedReader().use { it.readText() }).getJSONArray("data")
-                ui.post { if (my == token) say(null) }
+                ui.post { if (my == token) say(if (data.length() == 0) "ما لقيت نتائج" else null) }
                 for (i in 0 until data.length()) {
                     if (my != token) return@Thread
                     val im = data.getJSONObject(i).getJSONObject("images")
-                    val prev = im.getJSONObject("fixed_width_small").getString("url")
-                    val full = im.getJSONObject("fixed_width").getString("url")
-                    val bmp = openUrl(prev).use { BitmapFactory.decodeStream(it) } ?: continue
-                    ui.post { if (my == token) addThumb(bmp, full) }
+                    val ref = GifRef(
+                        im.getJSONObject("fixed_width_small").getString("url"),
+                        im.getJSONObject("fixed_width").getString("url")
+                    )
+                    val bmp = thumb(ref.prev) ?: continue
+                    ui.post { if (my == token) addThumb(bmp, ref) }
                 }
             } catch (e: Exception) {
                 ui.post { if (my == token) say("تعذر التحميل، تأكد من الإنترنت") }
@@ -110,17 +159,36 @@ class GifPanel(
         }.start()
     }
 
-    private fun addThumb(bmp: Bitmap, full: String) {
+    private fun addThumb(bmp: Bitmap, ref: GifRef) {
         val w = resources.displayMetrics.widthPixels / 3
         val iv = ImageView(context).apply {
             setImageBitmap(bmp)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setOnClickListener { onPick(full) }
+        }
+        val star = TextView(context).apply {
+            text = "⭐"; textSize = 14f
+            visibility = if (GifStore.isFav(context, ref.full)) VISIBLE else GONE
+        }
+        val cell = FrameLayout(context)
+        cell.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
+        cell.addView(star, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, context.dp(2), context.dp(4), 0)
+        })
+        cell.setOnClickListener {
+            GifStore.addRecent(context, ref)   // يدخل سجل 🕘
+            onPick(ref.full)
+        }
+        cell.setOnLongClickListener {
+            val now = GifStore.toggleFav(context, ref)
+            star.visibility = if (now) VISIBLE else GONE
+            if (curView == 1 && !now) showRefs(GifStore.favorites(context), favEmpty, 1)
+            else flash(if (now) "⭐ أُضيفت للمفضلة" else "أُزيلت من المفضلة")
+            true
         }
         val m = context.dp(2)
         val lp = GridLayout.LayoutParams().apply {
             width = w - 2 * m; height = context.dp(88); setMargins(m, m, m, m)
         }
-        grid.addView(iv, lp)
+        grid.addView(cell, lp)
     }
 }

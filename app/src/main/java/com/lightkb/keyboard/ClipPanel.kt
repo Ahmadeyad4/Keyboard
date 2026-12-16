@@ -24,8 +24,8 @@ class ClipPanel(
     ctx: Context,
     onBack: () -> Unit,
     private val onPaste: (ClipItem) -> Unit,
-    /** يطلب من الخدمة تفتح كتابة اسم (الكيبورد بوضع بحث) وترجّع الاسم بالـ callback */
-    private val onAskName: ((String) -> Unit) -> Unit
+    /** يطلب من الخدمة تفتح كتابة نص (kind: 3 اسم قائمة، 4 ملاحظة) بقيمة أولية، وترجّع النص بالـ callback */
+    private val onAskText: (Int, String, (String) -> Unit) -> Unit
 ) : LinearLayout(ctx) {
 
     private val c = Colors(ctx.isNight())
@@ -130,7 +130,7 @@ class ClipPanel(
 
     private fun newGroup() {
         banner("اكتب اسم القائمة بالأسفل ثم اضغط ⏎")
-        onAskName { name ->
+        onAskText(3, "") { name ->
             cur = ClipStore.addGroup(context, name)
             stage = 0
             banner("تم إنشاء «$name»", true)
@@ -139,11 +139,21 @@ class ClipPanel(
 
     // ---------- عرض العناصر ----------
     private fun showItems() {
+        if (cur != 0L) {
+            val gid = cur
+            list.addView(btn("＋  ملاحظة جديدة", accent = true) {
+                banner("اكتب الملاحظة بالأسفل ثم اضغط ⏎")
+                onAskText(4, "") { text ->
+                    ClipStore.addTextTo(context, gid, text)
+                    banner("تمت إضافة الملاحظة", true)
+                }
+            })
+        }
         val items = ClipStore.all(context, cur)
         if (items.isEmpty()) {
             list.addView(TextView(context).apply {
                 text = if (cur == 0L) "الحافظة فاضية\nانسخ أي نص أو صورة وراح تظهر هنا"
-                else "القائمة فاضية\nاضغط مطوّلاً ع أي منسوخ ← نسخ أو نقل إلى هذي القائمة"
+                else "القائمة فاضية\nأضف ملاحظة، أو اضغط مطوّلاً ع أي منسوخ ← نسخ أو نقل إلى هذي القائمة"
                 setTextColor(c.text); gravity = Gravity.CENTER; textSize = 14f
                 setPadding(0, context.dp(30), 0, 0)
             })
@@ -200,9 +210,9 @@ class ClipPanel(
         setPadding(0, context.dp(4), 0, context.dp(8))
     }
 
-    private fun btn(t: String, subtle: Boolean = false, f: () -> Unit) = TextView(context).apply {
+    private fun btn(t: String, subtle: Boolean = false, accent: Boolean = false, f: () -> Unit) = TextView(context).apply {
         text = t; textSize = 15f; gravity = Gravity.CENTER
-        setTextColor(if (subtle) c.sub else c.text)
+        setTextColor(if (accent) c.accent else if (subtle) c.sub else c.text)
         background = GradientDrawable().apply { setColor(c.key); cornerRadius = context.dp(8).toFloat() }
         layoutParams = LayoutParams(MATCH, context.dp(44)).apply { bottomMargin = context.dp(6) }
         setOnClickListener { f() }
@@ -212,6 +222,14 @@ class ClipPanel(
         val item = mItem ?: run { stage = 0; showItems(); return }
         val prev = if (item.type == ClipStore.IMAGE) "🖼 صورة" else item.data.replace('\n', ' ').take(70)
         list.addView(header(prev))
+        if (item.type == ClipStore.TEXT) list.addView(btn("✏️  تعديل النص") {
+            banner("عدّل النص بالأسفل ثم اضغط ⏎")
+            onAskText(4, item.data) { text ->
+                ClipStore.editText(context, item.id, text)
+                stage = 0; mItem = null
+                banner("تم الحفظ", true)
+            }
+        })
         list.addView(btn("📑  نسخ إلى قائمة") { stage = 2; refresh() })
         list.addView(btn("📂  نقل إلى قائمة") { stage = 3; refresh() })
         list.addView(btn("🗑  مسح") { ClipStore.delete(context, item.id); stage = 0; mItem = null; refresh() })
@@ -227,7 +245,7 @@ class ClipPanel(
             list.addView(btn("📁  " + g.name) { transfer(item, g.id, g.name, copy) })
         list.addView(btn("＋  قائمة جديدة…") {
             banner("اكتب اسم القائمة بالأسفل ثم اضغط ⏎")
-            onAskName { name -> transfer(item, ClipStore.addGroup(context, name), name, copy) }
+            onAskText(3, "") { name -> transfer(item, ClipStore.addGroup(context, name), name, copy) }
         })
         list.addView(btn("رجوع", true) { stage = 1; refresh() })
     }
@@ -244,7 +262,7 @@ class ClipPanel(
         list.addView(header("📁 " + g.name))
         list.addView(btn("✏️  إعادة تسمية") {
             banner("اكتب الاسم الجديد بالأسفل ثم اضغط ⏎")
-            onAskName { name ->
+            onAskText(3, g.name) { name ->
                 ClipStore.renameGroup(context, g.id, name)
                 stage = 0; mGroup = null
                 banner("تمت إعادة التسمية", true)
