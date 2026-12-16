@@ -42,6 +42,12 @@ class SettingsActivity : Activity() {
         page = b?.getInt("page") ?: if (check) SettingsPage.GENERAL else SettingsPage.MAIN
         buildUi()
         if (check && b == null) onUpdateClick()
+        UpdateJob.schedule(this)
+        // أندرويد 13+ يحتاج موافقة على الإشعارات
+        if (Build.VERSION.SDK_INT >= 33 && b == null &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 8)
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {

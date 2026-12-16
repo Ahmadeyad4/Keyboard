@@ -42,6 +42,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        UpdateJob.schedule(this)
         cm.addPrimaryClipChangedListener(clipListener)
     }
 
