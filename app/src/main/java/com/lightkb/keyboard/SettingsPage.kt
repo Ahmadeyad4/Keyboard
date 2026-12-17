@@ -380,6 +380,9 @@ class SettingsPage(
         switchRow(card, "بقاء الحافظة مفتوحة بعد اللصق", "حتى تلصق أكثر من شي بدون ما ترجع تفتحها", Prefs.clipStayOpen(act)) {
             Prefs.setClipStayOpen(act, it)
         }
+        switchRow(card, "بقاء الكيبورد مفتوحاً بعد الإرسال", "إذا التطبيق سكّر الكيبورد بعد الإرسال، يرجع يفتح مثل ما كان (حافظة أو حروف)", Prefs.keepOpenAfterSend(act)) {
+            Prefs.setKeepOpenAfterSend(act, it)
+        }
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)
         }

@@ -39,6 +39,11 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var listening = false
     private var undoDeleteLen = 0      // للتراجع عن التصحيح التلقائي
     private var undoInsert = ""
+    private var currentPanel: View? = null   // اللوحة المفتوحة حالياً (حافظة/GIF/…)
+    private var panelBeforeHide: View? = null
+    private var restorePending = false
+    private var panelBeforeHideAt = 0L
+    private var reopenedAt = 0L
     private var glideWord = ""         // آخر كلمة انكتبت بالتمرير
     private var glideAlts: List<String> = emptyList()
     private val ui = Handler(Looper.getMainLooper())
@@ -110,8 +115,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (!::kv.isInitialized) return
         // تغيّر المظهر من الإعدادات: نعيد بناء كل اللوحات (حافظة، GIF…) بالألوان الجديدة
         if (themeSig != Prefs.themeSig(this)) setInputView(onCreateInputView())
-        if (::clip.isInitialized) clip.reset()
-        showPanel(null)
+        val restore = Prefs.keepOpenAfterSend(this) && restorePending &&
+            System.currentTimeMillis() - panelBeforeHideAt < 15000
+        val restorePanel = panelBeforeHide
+        restorePending = false; panelBeforeHide = null
+        if (::clip.isInitialized && restorePanel !== clip) clip.reset()
+        if (restore) showPanel(restorePanel) else showPanel(null)
         val cls = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) 1 else 0
         val cap = Prefs.autoCap(this) && cls == InputType.TYPE_CLASS_TEXT &&
@@ -265,6 +274,34 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onCursor(dir: Int) =
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
 
+    /**
+     * بعض التطبيقات (فيسبوك مثلاً) تسكّر الكيبورد بعد ضغط إرسال.
+     * إذا الخيار مفعّل والحافظة كانت مفتوحة، نطلب إعادة فتح الكيبورد
+     * ويرجع على الحافظة نفسها. إذا سكّرته أنت مرة ثانية بسرعة ما نعيد فتحه.
+     */
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        if (!Prefs.keepOpenAfterSend(this)) return
+        if (!::kv.isInitialized) return
+        val now = System.currentTimeMillis()
+        if (now - reopenedAt < 2500) { restorePending = false; panelBeforeHide = null; return }   // أنت سكّرته بنفسك
+        restorePending = true
+        panelBeforeHide = currentPanel
+        panelBeforeHideAt = now
+        ui.postDelayed({
+            if (Prefs.keepOpenAfterSend(this) && restorePending) {
+                reopenedAt = System.currentTimeMillis()
+                val shown = if (Build.VERSION.SDK_INT >= 28) requestShowSelf(0) else false
+                if (!shown && ::kv.isInitialized) {
+                    try {
+                        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                        imm.showSoftInput(kv, 0)
+                    } catch (e: Exception) { }
+                }
+            }
+        }, 350)
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         stopVoice()
         Words.save(this)
@@ -414,6 +451,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** يعرض لوحة (GIF / حافظة / تحرير / ملصقات) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
     private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
+        currentPanel = p
         if (kv.searching) kv.endSearch()   // أي تبديل لوحة ينهي البحث
         if (p != null && kv.visibility == View.VISIBLE) {
             val h = maxOf(kv.normalHeight, minH)

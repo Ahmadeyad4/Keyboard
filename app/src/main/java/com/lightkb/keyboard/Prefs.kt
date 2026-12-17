@@ -106,6 +106,9 @@ object Prefs {
     /** بقاء لوحة الحافظة مفتوحة بعد اللصق منها (شغّال افتراضياً) */
     fun clipStayOpen(c: Context) = getB(c, "clip_stay_open", true)
     fun setClipStayOpen(c: Context, v: Boolean) = putB(c, "clip_stay_open", v)
+    /** إعادة فتح الكيبورد على الحافظة إذا التطبيق سكّره بعد الإرسال (شغّال افتراضياً) */
+    fun keepOpenAfterSend(c: Context) = getB(c, "keep_open_after_send", true)
+    fun setKeepOpenAfterSend(c: Context, v: Boolean) = putB(c, "keep_open_after_send", v)
     /** الكتابة بالتمرير على الحروف (شغّالة افتراضياً) */
     fun swipeTyping(c: Context) = getB(c, "swipe_typing", true)
     fun setSwipeTyping(c: Context, v: Boolean) = putB(c, "swipe_typing", v)
