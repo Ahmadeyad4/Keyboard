@@ -38,6 +38,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onSearchQuery(q: String)      // GIF: كل تغيير بنص البحث
         fun onSearchSubmit(kind: Int, q: String)   // زر ⏎ (2 GIF، 3 اسم قائمة، 4 ملاحظة)
         fun onSearchClosed(kind: Int)     // ضغط ✕ (1 إيموجي، 2 GIF، 3 اسم قائمة)
+        fun onVoice() {}                  // زر المايك
+        fun onEdit() {}                   // لوحة تحرير النص
+        fun onStickers() {}               // لوحة الملصقات
+        fun onGlide(path: List<String>) {} // كتابة بالتمرير: الحروف اللي مر عليها الإصبع
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
@@ -52,6 +56,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val SYM2 = -17
         const val WORD = -20   // اقتراحات الكلمات: -20، -21، -22
         const val TRANSLATE = -18; const val TPICK = -19
+        const val VOICE = -23; const val EDIT = -24; const val STICKER = -25
         const val TLANG = -50   // أزرار لغات الترجمة: TLANG - رقم اللغة
         val TR_LANGS = listOf(
             "ar" to "العربية", "en" to "English", "fa" to "فارسی", "tr" to "Türkçe", "ckb" to "کوردی",
@@ -89,6 +94,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     val targetLang: String get() = Prefs.sp(context).getString("tr_to", "en") ?: "en"
 
     private var words: List<String> = emptyList()
+    /** الصوت شغّال: زر المايك يتحول لنقطة حمراء */
+    var listening = false
+        set(v) { if (field != v) { field = v; rebuild() } }
+    /** لغة الكتابة الصوتية حسب التخطيط الحالي */
+    val voiceLocale: String get() = lang.locale
     private var cursorMode = false
     private var cursorX = 0f
     private var delX = 0f   // بداية سحبة مسح الكلمة
@@ -173,6 +183,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var hSwipe = false
     private var downX = 0f
     private var vt: VelocityTracker? = null
+
+    // الكتابة بالتمرير على الحروف
+    private var gliding = false
+    private var glideStartX = 0f
+    private var glideStartY = 0f
+    private var glideLastX = 0f
+    private var glideLastY = 0f
+    private val glideKeys = ArrayList<String>()
+    private val glidePts = ArrayList<Float>()   // x,y,x,y… لرسم أثر الإصبع
+    private val glidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
 
     private val repeat = object : Runnable {
         override fun run() { doDelete(); hd.postDelayed(this, 45) }
@@ -282,7 +304,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             else if (mode == 0 && words.isNotEmpty())
                 Row(List(3) { Key(words.getOrNull(it) ?: " ", WORD - it) }, true, 0.75f)
             else if (tbItems.isEmpty()) null
-            else Row(tbItems.map { Key(it.label, it.code, it.weight) }, true, 0.75f)
+            else Row(tbItems.map { Key(if (it.code == VOICE && listening) "🔴" else it.label, it.code, it.weight) }, true, 0.75f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
@@ -490,6 +512,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
         }
         if (gridOn()) drawGrid(c)
+        if (gliding && glidePts.size >= 4) {
+            glidePaint.color = colors.accent
+            glidePaint.strokeWidth = context.dp(4).toFloat()
+            glidePaint.alpha = 180
+            for (i in 2 until glidePts.size step 2)
+                c.drawLine(glidePts[i - 2], glidePts[i - 1], glidePts[i], glidePts[i + 1], glidePaint)
+            glidePaint.alpha = 255
+        }
         if (popupKey != null) drawPopup(c)
     }
 
@@ -710,6 +740,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
                 armLongPress(pressed)
                 spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
+                gliding = false; glideKeys.clear(); glidePts.clear()
+                glideStartX = e.x; glideStartY = e.y; glideLastX = e.x; glideLastY = e.y
+                if (mode == 0 && !searching && Prefs.swipeTyping(context) &&
+                    pressed?.code == 0 && pressed!!.label.length == 1 && pressed!!.label[0].isLetter())
+                    glideKeys += pressed!!.label.lowercase()
                 cursorMode = false; delX = e.x
                 hd.removeCallbacks(cursorStart)
                 if (spaceTrack) hd.postDelayed(cursorStart, 350)
@@ -717,6 +752,31 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (popupKey != null) { popupSelect(e.x, e.y); return true }
+                if (glideKeys.isNotEmpty() && !spaceTrack) {
+                    val dist = kotlin.math.hypot(e.x - glideStartX, e.y - glideStartY)
+                    if (!gliding && dist > context.dp(26)) {
+                        gliding = true
+                        hd.removeCallbacks(longPress)
+                        pressed = null
+                    }
+                    if (gliding) {
+                        // نأخذ عينات على الخط بين النقطة السابقة والحالية حتى ما تفوتنا حروف
+                        val steps = maxOf(1, (kotlin.math.hypot(e.x - glideLastX, e.y - glideLastY) / context.dp(10)).toInt())
+                        for (i in 1..steps) {
+                            val x = glideLastX + (e.x - glideLastX) * i / steps
+                            val y = glideLastY + (e.y - glideLastY) * i / steps
+                            glidePts += x; glidePts += y
+                            val k = hit(x, y)
+                            if (k != null && k.code == 0 && k.label.length == 1 && k.label[0].isLetter()) {
+                                val letter = k.label.lowercase()
+                                if (glideKeys.lastOrNull() != letter) glideKeys += letter
+                            }
+                        }
+                        glideLastX = e.x; glideLastY = e.y
+                        invalidate()
+                        return true
+                    }
+                }
                 if (cursorMode) {
                     val step = context.dp(12)
                     while (abs(e.x - cursorX) >= step) {
@@ -747,6 +807,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             MotionEvent.ACTION_UP -> {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+                if (gliding) {
+                    val path = ArrayList(glideKeys)
+                    gliding = false; glideKeys.clear(); glidePts.clear(); pressed = null
+                    Feedback.tap(this)
+                    if (path.size >= 2) l.onGlide(path)
+                    invalidate()
+                    return true
+                }
+                glideKeys.clear(); glidePts.clear()
                 val k = pressed
                 pressed = null
                 if (spaceTrack) {
@@ -771,6 +840,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             MotionEvent.ACTION_CANCEL -> {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
                 clearPopup(); pressed = null
+                gliding = false; glideKeys.clear(); glidePts.clear()
                 spaceTrack = false; spaceSwiped = false
                 cursorMode = false; hd.removeCallbacks(cursorStart)
                 invalidate()
@@ -976,6 +1046,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             ABC -> { mode = 0; rebuild() }
             EMOJI -> { Emoji.refreshRecent(context); mode = 2; rebuild() }
             GIF -> l.onGif()
+            VOICE -> l.onVoice()
+            EDIT -> l.onEdit()
+            STICKER -> l.onStickers()
             SETTINGS -> l.onSettings()
             CLIP -> l.onClipboard()
             else -> if (k.code <= CAT) jumpTo(CAT - k.code)

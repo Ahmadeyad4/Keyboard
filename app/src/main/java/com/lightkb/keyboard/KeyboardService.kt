@@ -1,6 +1,11 @@
 package com.lightkb.keyboard
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.inputmethodservice.InputMethodService
@@ -28,6 +33,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var gif: GifPanel
     private lateinit var settings: SettingsPanel
     private lateinit var clip: ClipPanel
+    private lateinit var edit: EditPanel
+    private lateinit var stickers: StickerPanel
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    private var undoDeleteLen = 0      // للتراجع عن التصحيح التلقائي
+    private var undoInsert = ""
+    private var glideWord = ""         // آخر كلمة انكتبت بالتمرير
+    private var glideAlts: List<String> = emptyList()
     private val ui = Handler(Looper.getMainLooper())
     private var themeSig = ""
     private var suggestion: ClipItem? = null   // آخر منسوخ لشريط اللصق
@@ -48,6 +61,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onDestroy() {
         cm.removePrimaryClipChangedListener(clipListener)
+        stopVoice()
+        recognizer?.destroy(); recognizer = null
         super.onDestroy()
     }
 
@@ -61,9 +76,18 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             kv.rebuild()
         })
         clip = ClipPanel(this, onBack = { showPanel(null) }, onPaste = { paste(it) }, onAskText = { k, init, cb -> askText(k, init, cb) })
+        edit = EditPanel(this, onBack = { showPanel(null) }, onAction = { editAction(it) })
+        stickers = StickerPanel(this, onBack = { showPanel(null) },
+            onPickFile = { sendStickerFile(it) }, onPickText = { sendStickerText(it) },
+            onAdd = {
+                startActivity(Intent(this, SettingsActivity::class.java)
+                    .putExtra("pick_sticker", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
         clip.visibility = View.GONE
+        edit.visibility = View.GONE
+        stickers.visibility = View.GONE
         val stack = FrameLayout(this).apply {
             addView(kv, FrameLayout.LayoutParams(MATCH, WRAP))
         }
@@ -73,6 +97,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             addView(settings, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(gif, LinearLayout.LayoutParams(MATCH, WRAP))   // فوق الكيبورد حتى يظهر مع البحث
             addView(clip, LinearLayout.LayoutParams(MATCH, WRAP))  // نفس الشي للحافظة (كتابة اسم قائمة)
+            addView(edit, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(stickers, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(stack, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
@@ -100,7 +126,27 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onText(s: String) {
         val ic = currentInputConnection ?: return
         forgetDeleted()
-        if (s.length == 1 && !Words.isWordChar(s[0])) learnCurrent()
+        glideAlts = emptyList(); glideWord = ""
+        if (s.length == 1 && !Words.isWordChar(s[0])) {
+            // التصحيح التلقائي (إذا مفعّل): كلمة غير معروفة ومرشح واضح واحد
+            if (Prefs.autocorrect(this) && !isPassword() && Words.shortcut(this, currentWord()) == null) {
+                val typed = currentWord()
+                val fixed = if (typed.length >= 3 && typed.first().isLowerCase() || typed.length >= 3 && typed.any { it.code in 0x0600..0x06FF })
+                    Words.correction(this, typed) else null
+                if (fixed != null && fixed != typed) {
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(typed.length, 0)
+                    ic.commitText(fixed + s, 1)
+                    ic.endBatchEdit()
+                    undoDeleteLen = fixed.length + s.length
+                    undoInsert = typed + s
+                    canUndo = true
+                    Words.learn(this, fixed)
+                    return
+                }
+            }
+            learnCurrent()
+        }
         // مسافتين = نقطة + مسافة (إذا مفعّلة بالإعدادات)
         if (s == " " && Prefs.doubleSpace(this)) {
             val b = ic.getTextBeforeCursor(2, 0)
@@ -129,7 +175,20 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private fun learnCurrent() {
         val private = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        if (!isPassword() && !private) Words.learn(this, currentWord())
+        if (!isPassword() && !private) {
+            val w = currentWord()
+            Words.learn(this, w)
+            val prev = previousWord()
+            if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
+        }
+    }
+
+    /** الكلمة اللي قبل الكلمة الحالية (أو قبل المؤشر إذا واقف بعد مسافة) */
+    private fun previousWord(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return ""
+        val words = before.split(Regex("[^\\p{L}\\u064B-\\u065F]+")).filter { it.isNotEmpty() }
+        val cur = currentWord()
+        return if (cur.isEmpty()) words.lastOrNull() ?: "" else words.getOrNull(words.size - 2) ?: ""
     }
 
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
@@ -140,9 +199,15 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun wordBar(selecting: Boolean): List<String> {
         if (canUndo) return listOf(undoLabel)
         if (selecting || isPassword()) return emptyList()
+        if (glideAlts.isNotEmpty()) return glideAlts
+        if (!Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
         val w = currentWord()
-        if (w.isEmpty()) return emptyList()
-        val list = if (Prefs.sp(this).getBoolean("suggest", true)) Words.suggest(this, w) else emptyList()
+        if (w.isEmpty()) {
+            // اقتراح الكلمة التالية بعد آخر كلمة
+            val prev = previousWord()
+            return if (prev.isEmpty()) emptyList() else Words.suggestNext(this, prev)
+        }
+        val list = Words.suggest(this, w)
         val short = Words.shortcut(this, w) ?: return list
         return (listOf(short) + list).take(3)
     }
@@ -151,27 +216,62 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val ic = currentInputConnection ?: return
         if (w == undoLabel) {
             val back = delRun
+            val delLen = undoDeleteLen
+            val insert = undoInsert
             forgetDeleted()
-            ic.commitText(back, 1)
+            ic.beginBatchEdit()
+            if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
+            ic.commitText(if (delLen > 0) insert else back, 1)
+            ic.endBatchEdit()
             return
         }
         forgetDeleted()
+        // بديل من بدائل التمرير: نستبدل الكلمة اللي انكتبت بالتمرير
+        if (glideWord.isNotEmpty() && w in glideAlts) {
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(glideWord.length + 1, 0)
+            ic.commitText("$w ", 1)
+            ic.endBatchEdit()
+            glideWord = w
+            Words.learn(this, w)
+            kv.setWords(wordBar(false))
+            return
+        }
+        glideAlts = emptyList(); glideWord = ""
+        val prev = previousWord()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(currentWord().length, 0)
         ic.commitText("$w ", 1)
         ic.endBatchEdit()
         Words.learn(this, w)
+        if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
+    }
+
+    /** الكتابة بالتمرير: نفك المسار لأفضل كلمة ونعرض بدائلها بالشريط */
+    override fun onGlide(path: List<String>) {
+        val ic = currentInputConnection ?: return
+        forgetDeleted()
+        val candidates = Words.glide(this, path)
+        val word = candidates.firstOrNull() ?: path.joinToString("")
+        val prev = previousWord()
+        ic.commitText("$word ", 1)
+        glideWord = word
+        glideAlts = candidates.ifEmpty { listOf(word) }
+        Words.learn(this, word)
+        if (prev.isNotEmpty()) Words.learnPair(this, prev, word)
+        kv.setWords(wordBar(false))
     }
 
     override fun onCursor(dir: Int) =
         sendDownUpKeyEvents(if (dir < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopVoice()
         Words.save(this)
         super.onFinishInputView(finishingInput)
     }
 
-    private fun forgetDeleted() { delRun = ""; canUndo = false }
+    private fun forgetDeleted() { delRun = ""; canUndo = false; undoDeleteLen = 0; undoInsert = "" }
 
     private fun remember(removed: String) {
         val now = System.currentTimeMillis()
@@ -218,6 +318,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     override fun onClipboard() = showPanel(clip)
+    override fun onEdit() = showPanel(edit)
+    override fun onStickers() = showPanel(stickers)
+    override fun onVoice() = toggleVoice()
     override fun onPasteSuggestion(item: ClipItem) = paste(item)
     override fun onSuggestionClosed() { suggestion = null }
 
@@ -308,7 +411,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         showPanel(null)
     }
 
-    /** يعرض لوحة (GIF / حافظة) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
+    /** يعرض لوحة (GIF / حافظة / تحرير / ملصقات) مكان الكيبورد، أو يرجّع الكيبورد إذا p == null */
     private fun showPanel(p: View?, minH: Int = dp(260)) {
         if (!::gif.isInitialized) return
         if (kv.searching) kv.endSearch()   // أي تبديل لوحة ينهي البحث
@@ -319,9 +422,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
         settings.visibility = View.GONE
         clip.visibility = if (p === clip) View.VISIBLE else View.GONE
+        edit.visibility = if (p === edit) View.VISIBLE else View.GONE
+        stickers.visibility = if (p === stickers) View.VISIBLE else View.GONE
         kv.visibility = if (p == null) View.VISIBLE else View.GONE
         if (p === gif) gif.ensureLoaded()
         if (p === clip) clip.refresh()
+        if (p === stickers) stickers.refresh()
     }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
@@ -359,15 +465,23 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun paste(item: ClipItem) {
+        // إذا الخيار مفعّل، تبقى الحافظة مفتوحة بعد اللصق حتى تلصق أكثر من شي
+        val stay = Prefs.clipStayOpen(this) && ::clip.isInitialized && clip.visibility == View.VISIBLE
         if (item.type == ClipStore.TEXT) {
-            onText(item.data)
+            val ic = currentInputConnection
+            if (ic != null) ic.commitText(item.data, 1) else onText(item.data)
             suggest(null)
-            showPanel(null)
+            if (stay) { clip.banner("انلصق ✓ — الحافظة باقية مفتوحة", true); clip.refresh() }
+            else showPanel(null)
         } else {
             try {
                 val f = ClipStore.imageFile(this, item.data)
                 val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-                if (commitImage(uri, item.mime)) { suggest(null); showPanel(null) } else toast("هذا التطبيق ما يدعم لصق الصور")
+                if (commitImage(uri, item.mime)) {
+                    suggest(null)
+                    if (stay) { clip.banner("انلصقت الصورة ✓ — الحافظة باقية مفتوحة", true); clip.refresh() }
+                    else showPanel(null)
+                } else toast("هذا التطبيق ما يدعم لصق الصور")
             } catch (e: Exception) { toast("تعذر لصق الصورة") }
         }
     }
@@ -398,5 +512,154 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 ui.post { toast("تعذر إرسال الـ GIF") }
             }
         }.start()
+    }
+
+    // ---------- تحرير النص ----------
+    private fun editAction(action: String) {
+        val ic = currentInputConnection ?: return
+        when (action) {
+            "select_all" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "cut" -> ic.performContextMenuAction(android.R.id.cut)
+            "paste" -> ic.performContextMenuAction(android.R.id.paste)
+            "undo" -> ic.performContextMenuAction(android.R.id.undo)
+            "redo" -> ic.performContextMenuAction(android.R.id.redo)
+            "delete_word" -> onDeleteWord()
+            "select_word" -> {
+                // نحدد الكلمة اللي المؤشر بيها أو قبلها
+                val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: ""
+                val after = ic.getTextAfterCursor(60, 0)?.toString() ?: ""
+                val left = before.takeLastWhile { Words.isWordChar(it) }.length
+                val right = after.takeWhile { Words.isWordChar(it) }.length
+                if (left + right > 0) {
+                    repeat(left) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT) }
+                    repeat(left + right) {
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_SHIFT_ON))
+                        ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_SHIFT_ON))
+                    }
+                }
+            }
+            "left" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "up" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)
+            "home" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)
+            "end" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)
+            "sel_left", "sel_right" -> {
+                val code = if (action == "sel_left") KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, KeyEvent.META_SHIFT_ON))
+                ic.sendKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, KeyEvent.META_SHIFT_ON))
+            }
+        }
+    }
+
+    // ---------- الملصقات ----------
+    private fun sendStickerFile(f: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            if (commitImage(uri, "image/png")) showPanel(null)
+            else toast("هذا التطبيق ما يدعم إرسال الملصقات كصور")
+        } catch (e: Exception) { toast("تعذر إرسال الملصق") }
+    }
+
+    private fun sendStickerText(text: String) {
+        Thread {
+            val f = try { StickerStore.renderText(this, text) } catch (e: Exception) { null }
+            ui.post {
+                if (f == null) { onText(text); showPanel(null); return@post }
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                if (commitImage(uri, "image/png")) showPanel(null)
+                else { onText(text); showPanel(null) }   // تطبيق ما يدعم صور: نرسلها نصاً
+            }
+        }.start()
+    }
+
+    // ---------- الكتابة الصوتية ----------
+    private fun toggleVoice() {
+        if (listening) { stopVoice(); return }
+        if (checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) {
+            toast("اسمح للمايك أولاً، وبعدها ارجع واضغط 🎤")
+            startActivity(Intent(this, SettingsActivity::class.java)
+                .putExtra("request_mic", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("التعرف على الصوت غير متوفر على هذا الجهاز")
+            return
+        }
+        val locale = when (Prefs.voiceLang(this)) {
+            1 -> "ar-IQ"
+            2 -> "en-US"
+            else -> kv.voiceLocale
+        }
+        val rec = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
+            recognizer = it
+            it.setRecognitionListener(voiceListener)
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        }
+        try {
+            listening = true
+            kv.listening = true
+            rec.startListening(intent)
+            toast(if (locale.startsWith("ar")) "احجي هسه… 🎤" else "Speak now… 🎤")
+        } catch (e: Exception) {
+            stopVoice()
+            toast("تعذر تشغيل المايك")
+        }
+    }
+
+    private fun stopVoice() {
+        if (listening) try { recognizer?.stopListening() } catch (e: Exception) { }
+        listening = false
+        if (::kv.isInitialized) kv.listening = false
+    }
+
+    private fun voiceText(raw: String): String {
+        var t = raw.trim()
+        // علامات ترقيم منطوقة بالعربي
+        val punct = listOf(
+            " علامة استفهام" to "؟", " علامة تعجب" to "!", " فاصلة" to "،",
+            " نقطة" to ".", " سطر جديد" to "\n"
+        )
+        for ((spoken, mark) in punct) if (t.endsWith(spoken)) t = t.dropLast(spoken.length).trim() + mark
+        return t
+    }
+
+    private val voiceListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onError(error: Int) {
+            stopVoice()
+            currentInputConnection?.let { it.setComposingText("", 1); it.finishComposingText() }
+            toast(when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ما سمعت شي، جرّب مرة ثانية"
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ماكو إذن للمايك"
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "الكتابة الصوتية تحتاج إنترنت على هذا الجهاز"
+                else -> "تعذرت الكتابة الصوتية"
+            })
+        }
+        override fun onResults(results: Bundle?) {
+            stopVoice()
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()?.let { voiceText(it) }.orEmpty()
+            val ic = currentInputConnection ?: return
+            // commitText يستبدل النص المؤقت (partial) بالنتيجة النهائية
+            if (text.isNotEmpty()) ic.commitText(if (text.endsWith("\n")) text else "$text ", 1)
+        }
+        override fun onPartialResults(partialResults: Bundle?) {
+            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull().orEmpty()
+            if (text.isNotEmpty()) currentInputConnection?.setComposingText(text, 1)
+        }
+        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 }

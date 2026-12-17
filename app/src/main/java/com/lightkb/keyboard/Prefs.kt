@@ -103,6 +103,18 @@ object Prefs {
     /** مفتاح الإيموجي بالصف السفلي */
     fun emojiKey(c: Context) = getB(c, "emoji_key", true)
     fun setEmojiKey(c: Context, v: Boolean) = putB(c, "emoji_key", v)
+    /** بقاء لوحة الحافظة مفتوحة بعد اللصق منها (شغّال افتراضياً) */
+    fun clipStayOpen(c: Context) = getB(c, "clip_stay_open", true)
+    fun setClipStayOpen(c: Context, v: Boolean) = putB(c, "clip_stay_open", v)
+    /** الكتابة بالتمرير على الحروف (شغّالة افتراضياً) */
+    fun swipeTyping(c: Context) = getB(c, "swipe_typing", true)
+    fun setSwipeTyping(c: Context, v: Boolean) = putB(c, "swipe_typing", v)
+    /** التصحيح التلقائي عند المسافة/الترقيم (طافي افتراضياً حتى ما يغيّر كلماتك بدون ما تنتبه) */
+    fun autocorrect(c: Context) = getB(c, "autocorrect", false)
+    fun setAutocorrect(c: Context, v: Boolean) = putB(c, "autocorrect", v)
+    /** لغة الكتابة الصوتية: 0 حسب لغة الكيبورد، 1 عربي عراقي، 2 English */
+    fun voiceLang(c: Context) = getI(c, "voice_lang", 0, 0, 2)
+    fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)
 
     // ======================= اللغات =======================
     /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */

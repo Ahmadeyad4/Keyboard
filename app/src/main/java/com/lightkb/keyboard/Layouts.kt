@@ -6,7 +6,9 @@ object Layouts {
         val name: String,
         val rows: List<List<String>>,
         val hasCase: Boolean,
-        val alts: Map<String, String> = emptyMap()
+        val alts: Map<String, String> = emptyMap(),
+        /** لغة الكتابة الصوتية لهذا التخطيط */
+        val locale: String = "en-US"
     )
 
     const val EN_DIGITS = "1234567890"
@@ -42,7 +44,8 @@ object Layouts {
                 // التشكيل: فتحة ضمة كسرة شدة سكون تنوين×3 تطويل (ضغط مطوّل على ء)
                 "ء" to "\u064E\u064F\u0650\u0651\u0652\u064B\u064C\u064D\u0640",
                 "." to "،؟!؛:'\"…,?"
-            )
+            ),
+            locale = "ar-IQ"
         )
     )
 }

@@ -7,13 +7,23 @@ import java.io.File
 object Words {
     private const val SEED = "أنا أنت أحمد أريد أكو إن أو أي أمس أحد أهلا إذا إلى أكيد شلونك شلون شنو شكو ماكو اكو هسه هواي شوية زين تمام اريد تريد راح رح ليش وين شوكت منو هاي هذا هذي هيج يعني بس لان حتى اذا وياك وياي عليك عليكم السلام الله يسلمك حبيبي اخوي صباح مساء الخير النور شكرا عفوا مشكور ان شاء ماشاء الحمدلله اليوم باجر البارحة بعدين قبل بعد كلش مو لا اي نعم انت انتي احنا هم من الى على في عن مع كان يكون اكدر تكدر ممكن لازم شغل البيت " +
         "شلونكم شخبارك شخباركم اخبارك الاهل صحتك عيني عمري كلبي گلبي حبيبتي اغاتي استاذ دكتور ابو ام اخي اختي خوية يمه يابه ولك ولج هلا هلو اهلا بيك بيج بيكم تدلل تدللين ممنون رحم والديك الله يحفظك يخليك يرحمه يوفقك يعافيك الحمد لله انشالله ماشي صار يصير صارت ديصير دا ده جاي رايح رايحة اروح تروح نروح اجي تجي نجي اجيت رحت كلت گلت كال گال اكول تكول گول سويت اسوي تسوي نسوي شسوي شتسوي شديسوي شفت اشوف تشوف شوف دز دزلي دزيت ارسل ارسلي خابر خابرني اتصل رسالة موبايل تلفون نت انترنت صورة رابط فيديو كروب صفحة حساب برنامج تطبيق كيبورد ننتظر انتظر استنه لحظة دقيقة ساعة يوم اسبوع شهر سنة الصبح الظهر العصر المغرب الليل هنا هناك هنانه منا منين وينك وينه شكد بيش سعر فلوس دينار الف مليون كهرباء مولدة ماي حر برد مطر سيارة شارع سوك مطعم اكل غدا عشا ريوك چاي گهوة خبز تمن مركة دجاج لحم مدرسة جامعة كلية امتحان دوام عطلة شغلة موضوع مشكلة حل سؤال جواب صدك صدگ كذب عادي طبعا اكيد بلكت يمكن هسع هسة لعد يلا يله خوش حلو حلوة زينة كبير صغير جديد قديم قريب بعيد اول اخر كل بعض شي شيء واحد ثنين ثلاثة هذولة ذاك ذيج هيچ چان جان چنت كنت راحت اجه اجت ماكدر ما ماراح ماريد ماادري ادري تدري اعرف تعرف افتهمت فهمت احجي تحچي سولف نايم تعبان فرحان زعلان مشتاق مشتاقين احبك تحياتي مبروك العافية عيد سعيد رمضان كريم تقبل الطاعات جمعة مباركة بغداد الحلة بابل البصرة النجف كربلاء الموصل اربيل العراق " +
-        "the to and you that it is in for of on have with this what are not but can will just so me my we they be was at do if your from about good how when there thanks hello please today tomorrow"
+        "the to and you that it is in for of on have with this what are not but can will just so me my we they be was at do if your from about good how when there thanks hello please today tomorrow" +
+        "مرحبا شكرا جزيلا بارك فيك يعطيك العافية تسلم ايدك ما قصرت على راسي تدلل اغاتي عيني قلبي روحي حياتي عمري صديقي اختي اخويه اهلي ناسي حبايبي الغالي الغالية العزيز العزيزة المحترم استاذنا دكتورنا مهندس مدير موظف طالب معلم مدرسة جامعة مستشفى صيدلية سوق محل مطعم كافيه حديقة شارع جسر مدينة قرية محافظة منطقة حي بيت شقة غرفة مطبخ حمام باب شباك سيارة دراجة طيارة قطار باص تكسي طريق سفر رحلة اجازة عطلة دوام شغل وظيفة راتب فلوس سعر غالي رخيص جديد قديم كبير صغير طويل قصير سريع بطيء قوي ضعيف حار بارد حلو مر حامض مالح لذيذ طيب جميل قبيح نظيف وسخ سهل صعب مهم ضروري ممكن مستحيل صحيح غلط حق باطل خير شر حب كره فرح حزن خوف امل حلم ذكرى صورة فيديو اغنية كتاب قصة خبر معلومة سؤال جواب مشكلة حل فكرة رأي كلام حديث صوت لغة كلمة حرف جملة نص رسالة مكالمة اجتماع موعد وقت ساعة دقيقة ثانية يوم اسبوع شهر سنة صباح مساء ليل نهار اليوم غدا امس الان بعدين قبل شوية هواية كلش زين خوش تمام عادي طبيعي اكيد طبعا يمكن يجوز لازم المفروض يصير ما يصير اريد تريد يريد نريد احب تحب يحب اعرف تعرف يعرف اشوف تشوف يشوف اسمع تسمع اسوي تسوي يسوي اروح تروح يروح اجي تجي يجي اكل تشرب انام اصحى اشتغل ادرس العب اضحك ابكي افكر اتذكر انسى انتظر اوصل ارجع ابقى اطلع ادخل افتح اغلق اشتري ابيع ادفع اخذ انطي اجيب اودي اساعد اشكر اعتذر اسامح ازور اقابل اتكلم اكتب اقرا اتعلم اعلم " +
+        "hello hi hey thanks thank please sorry welcome goodbye morning evening night today tomorrow yesterday now later soon always never sometimes maybe really very much many few more less better best good bad great nice happy sad angry tired hungry thirsty busy free ready sure okay yes no maybe right wrong true false important easy hard difficult possible impossible new old big small long short fast slow hot cold beautiful ugly clean dirty strong weak young old first last next other same different another every each all some any none someone something everyone everything nothing people person man woman friend family brother sister mother father son daughter teacher student doctor work job school university hospital market shop restaurant house home room kitchen door window car road city country world time day week month year hour minute second money price food water coffee tea bread rice chicken meat fruit phone computer internet message photo video music book story question answer problem idea word language english arabic iraq baghdad love life happy birthday congratulations good luck take care see you call me send me wait a moment i am you are he is she is we are they are i want i need i know i think i feel i hope i wish can could will would should must have has had do does did go goes went come came see saw say said get got make made take took give gave find found tell told become became leave left put mean meant keep kept let begin began seem seemed help helped talk talked turn turned start started show showed hear heard play played run ran move moved live lived bring brought happen happened write wrote sit sat stand stood lose lost pay paid meet met continue continued set learn learned change changed lead led understand understood watch watched follow followed stop stopped create created speak spoke read allow allowed add added spend spent grow grew open opened walk walked win won offer offered remember remembered consider considered appear appeared buy bought wait waited serve served die died send sent build built stay stayed fall fell cut reach reached kill killed remain remained"
 
     private val map = HashMap<String, Int>()
+    private val bigrams = HashMap<String, HashMap<String, Int>>()
     private var loaded = false
     private var dirty = 0
+    private var dirtyPairs = 0
+
+    /** عبارات شائعة لاقتراح الكلمة التالية قبل ما يتعلم منك: "سابقة>تالية" */
+    private const val SEED_PAIRS =
+        "السلام>عليكم صباح>الخير مساء>الخير شلونك>اليوم شخبارك>اليوم ان>شاء شاء>الله ما>شاء الحمد>لله بارك>الله جزاك>الله يعطيك>العافية كل>عام عام>وانت عيد>سعيد رمضان>كريم جمعة>مباركة اهلا>وسهلا مرحبا>بيك شكرا>جزيلا على>راسي ما>قصرت الله>يخليك الله>يحفظك الله>يسلمك تصبح>على على>خير احبك>هواية مشتاق>الك اريد>اروح اريد>اجي اريد>اشوف ما>اكدر ما>اريد ما>ادري راح>اروح راح>اجي لازم>اروح ممكن>تساعدني وين>رايح شوكت>تجي شكد>السعر بيش>هذا اليوم>الجو باجر>ان شاء>الله " +
+        "thank>you good>morning good>night good>luck see>you how>are are>you i>am i>want i>need i>know i>think i>love i>miss call>me send>me wait>a happy>birthday take>care of>course as>soon let>me do>you can>you will>you"
 
     private fun file(c: Context) = File(c.filesDir, "words.txt")
+    private fun pairFile(c: Context) = File(c.filesDir, "bigrams.txt")
 
     private fun ensure(c: Context) {
         if (loaded) return
@@ -25,12 +35,24 @@ object Words {
                 if (p.size == 2) map[p[0]] = p[1].toIntOrNull() ?: 1
             }
         } catch (e: Exception) { }
+        SEED_PAIRS.split(' ').forEach {
+            val p = it.split('>')
+            if (p.size == 2) bigrams.getOrPut(p[0]) { HashMap() }[p[1]] = 3
+        }
+        try {
+            if (pairFile(c).exists()) pairFile(c).forEachLine {
+                val p = it.split('\t')
+                if (p.size == 3) bigrams.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+            }
+        } catch (e: Exception) { }
     }
 
     fun isWordChar(ch: Char) = ch.isLetter() || ch.code in 0x064B..0x065F
 
     /** يوحّد الهمزات حتى "احمد" تطابق "أحمد" */
-    private fun norm(s: String) = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+    private fun norm(s: String) = s.lowercase()
+        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        .replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
 
     // ---------- الاختصارات: كل سطر "اختصار=النص" ----------
     fun shortcuts(c: Context): String =
@@ -47,13 +69,99 @@ object Words {
         if (++dirty >= 5) save(c)
     }
 
-    fun save(c: Context) {
-        if (dirty == 0) return
-        dirty = 0
+    fun save(c: Context, force: Boolean = false) {
+        if (dirty == 0 && dirtyPairs == 0 && !force) return
+        dirty = 0; dirtyPairs = 0
         try {
             file(c).writeText(map.entries.sortedByDescending { it.value }.take(5000)
                 .joinToString("\n") { "${it.key} ${it.value}" })
+            val pairs = ArrayList<String>()
+            for ((prev, nexts) in bigrams) for ((next, n) in nexts) pairs += "$prev\t$next\t$n"
+            pairFile(c).writeText(pairs.take(5000).joinToString("\n"))
         } catch (e: Exception) { }
+    }
+
+    fun isKnown(c: Context, w: String): Boolean { ensure(c); return w in map || norm(w) in map.keys.map { norm(it) } }
+
+    /** يتعلم أن next تجي بعد prev، حتى يقترحها بالمرة الجاية */
+    fun learnPair(c: Context, prev: String, next: String) {
+        ensure(c)
+        if (prev.length < 2 || next.length < 2 || prev == next) return
+        val m = bigrams.getOrPut(prev) { HashMap() }
+        m[next] = (m[next] ?: 0) + 2
+        if (++dirtyPairs >= 5) save(c)
+    }
+
+    /** اقتراحات الكلمة التالية بعد prev */
+    fun suggestNext(c: Context, prev: String): List<String> {
+        ensure(c)
+        if (prev.isEmpty()) return emptyList()
+        val direct = bigrams[prev] ?: bigrams.entries.firstOrNull { norm(it.key) == norm(prev) }?.value
+        return direct?.entries?.sortedByDescending { it.value }?.map { it.key }?.take(3) ?: emptyList()
+    }
+
+    /** أفضل تصحيح لكلمة غير معروفة (فرق حرف واحد)، أو null إذا ماكو مرشح واضح */
+    fun correction(c: Context, typed: String): String? {
+        ensure(c)
+        if (typed.length < 3 || typed in map) return null
+        val cands = map.entries.filter { near(norm(typed), norm(it.key)) }
+            .sortedByDescending { it.value }
+        val top = cands.firstOrNull() ?: return null
+        // إذا اكو مرشح ثاني بنفس القوة تقريباً ما نصحح حتى ما نخرب المعنى
+        val second = cands.getOrNull(1)
+        if (second != null && second.value >= top.value && top.value < 5) return null
+        return top.key
+    }
+
+    /** الكلمات اللي تعلمها منك (مو كلمات القاموس الأساسي) */
+    fun personalWords(c: Context): List<String> {
+        ensure(c)
+        return map.entries.filter { it.value > 1 }.sortedByDescending { it.value }.map { it.key }.take(300)
+    }
+
+    /** يستبدل القاموس الشخصي بقائمة جديدة (من شاشة الإعدادات) */
+    fun setPersonal(c: Context, words: List<String>) {
+        ensure(c)
+        val keep = words.map { it.trim() }.filter { it.length in 2..24 }.toSet()
+        val remove = map.entries.filter { it.value > 1 && it.key !in keep }.map { it.key }
+        remove.forEach { map.remove(it) }
+        keep.forEach { if ((map[it] ?: 0) <= 1) map[it] = 3 }
+        save(c, force = true)
+    }
+
+    /**
+     * فك الكتابة بالتمرير: path = الحروف اللي مر عليها الإصبع بالترتيب.
+     * نرشح كلمات تبدأ وتنتهي بنفس الحرفين وحروفها تظهر بالمسار بالترتيب.
+     */
+    fun glide(c: Context, path: List<String>): List<String> {
+        ensure(c)
+        if (path.size < 2) return emptyList()
+        val seq = path.map { norm(it) }
+        val arabic = (seq.first().firstOrNull()?.code ?: 0) in 0x0600..0x06FF
+        val scored = ArrayList<Pair<String, Double>>()
+        for ((word, freq) in map) {
+            val w = norm(word)
+            if (w.length < 2 || w.length > 14) continue
+            val wArabic = w.first().code in 0x0600..0x06FF
+            if (wArabic != arabic) continue
+            if (w.first().toString() != seq.first()) continue
+            if (w.last().toString() != seq.last() && (seq.size < 2 || w.last().toString() != seq[seq.size - 2])) continue
+            var i = 0; var matched = 0
+            for (ch in w) {
+                var found = false
+                while (i < seq.size) {
+                    if (seq[i] == ch.toString()) { found = true; i++; break }
+                    i++
+                }
+                if (found) matched++ else break
+            }
+            val missing = w.length - matched
+            if (missing > 2) continue
+            val score = matched * 10.0 - missing * 16.0 - kotlin.math.abs(seq.size - w.length) * 1.5 +
+                minOf(freq, 30) * 0.4
+            scored += word to score
+        }
+        return scored.sortedByDescending { it.second }.map { it.first }.distinct().take(3)
     }
 
     /** تكملة للكلمة، وإذا قليلة نضيف تصحيح (فرق حرف واحد) */

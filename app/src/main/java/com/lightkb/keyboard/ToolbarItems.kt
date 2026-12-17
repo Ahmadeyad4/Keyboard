@@ -10,9 +10,12 @@ object ToolbarItems {
     class Item(val id: String, val label: String, val name: String, val code: Int, val weight: Float, val defaultOn: Boolean)
 
     val all = listOf(
-        Item("translate", "ترجمة", "الترجمة", KeyboardView.TRANSLATE, 1.5f, true),
-        Item("gif", "GIF", "GIF", KeyboardView.GIF, 1.5f, true),
+        Item("voice", "🎤", "الكتابة الصوتية", KeyboardView.VOICE, 1f, true),
+        Item("translate", "ترجمة", "الترجمة", KeyboardView.TRANSLATE, 1.4f, true),
+        Item("gif", "GIF", "GIF", KeyboardView.GIF, 1.2f, true),
+        Item("sticker", "ملصقات", "الملصقات", KeyboardView.STICKER, 1.4f, true),
         Item("clip", "📋", "الحافظة", KeyboardView.CLIP, 1f, true),
+        Item("edit", "تحرير", "تحرير النص", KeyboardView.EDIT, 1.2f, true),
         Item("emoji", "😊", "الإيموجي", KeyboardView.EMOJI, 1f, false),
         Item("settings", "⚙", "الإعدادات", KeyboardView.SETTINGS, 1f, true)
     )

@@ -48,6 +48,11 @@ class SettingsActivity : Activity() {
             checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 8)
         }
+        if (b == null && intent.getBooleanExtra("request_mic", false) &&
+            checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
+            requestPermissions(arrayOf("android.permission.RECORD_AUDIO"), 9)
+        }
+        if (b == null && intent.getBooleanExtra("pick_sticker", false)) pickSticker()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -249,10 +254,30 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun pickSticker() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), REQ_STICKER)
+        } catch (e: Exception) {
+            Toast.makeText(this, "ما لقيت تطبيق معرض صور", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req != REQ_BG || res != RESULT_OK) return
+        if (res != RESULT_OK) return
         val uri = data?.data ?: return
+        if (req == REQ_STICKER) {
+            Thread {
+                val ok = StickerStore.saveFromUri(this, uri)
+                ui.post {
+                    Toast.makeText(this,
+                        if (ok) "انضاف الملصق ✓ ارجع للكيبورد وافتح الملصقات" else "تعذر استخدام هذه الصورة",
+                        Toast.LENGTH_LONG).show()
+                }
+            }.start()
+            return
+        }
+        if (req != REQ_BG) return
         Thread {
             val ok = BgImage.save(this, uri)
             ui.post {
@@ -261,7 +286,7 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    companion object { private const val REQ_BG = 7 }
+    companion object { private const val REQ_BG = 7; private const val REQ_STICKER = 10 }
 
     private fun onUpdateClick() {
         if (busy) return
