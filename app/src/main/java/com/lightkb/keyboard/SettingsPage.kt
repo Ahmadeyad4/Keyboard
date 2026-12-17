@@ -377,6 +377,32 @@ class SettingsPage(
         switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
             Prefs.sp(act).edit().putBoolean("suggest", it).apply()
         }
+        switchRow(card, "بقاء الحافظة مفتوحة بعد اللصق", "حتى تلصق أكثر من شي بدون ما ترجع تفتحها", Prefs.clipStayOpen(act)) {
+            Prefs.setClipStayOpen(act, it)
+        }
+        switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
+            Prefs.setSwipeTyping(act, it)
+        }
+        switchRow(card, "التصحيح التلقائي", "يصحح الكلمة عند المسافة، ويظهر زر تراجع", Prefs.autocorrect(act)) {
+            Prefs.setAutocorrect(act, it)
+        }
+        choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
+            { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) })
+        ui.add(card, ui.row("القاموس الشخصي", "الكلمات اللي تعلمها الكيبورد منك — عدّلها أو احذفها", ui.chevron()) {
+            val input = android.widget.EditText(act).apply {
+                setText(Words.personalWords(act).joinToString("\n")); minLines = 6; gravity = Gravity.TOP
+                hint = "كلمة بكل سطر"
+            }
+            AlertDialog.Builder(act, dialogTheme())
+                .setTitle("كلمة بكل سطر")
+                .setView(input)
+                .setPositiveButton("حفظ") { _, _ ->
+                    Words.setPersonal(act, input.text.toString().lines())
+                    Toast.makeText(act, "انحفظ القاموس ✓", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
         ui.add(card, ui.row("الحروف البديلة", "غيّر ترتيبها أو انقلها لحرف ثاني", ui.chevron()) { pickAltLang() }.view)
         ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
