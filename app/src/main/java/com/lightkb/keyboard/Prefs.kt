@@ -109,12 +109,15 @@ object Prefs {
     /** إعادة فتح الكيبورد على الحافظة إذا التطبيق سكّره بعد الإرسال (شغّال افتراضياً) */
     fun keepOpenAfterSend(c: Context) = getB(c, "keep_open_after_send", true)
     fun setKeepOpenAfterSend(c: Context, v: Boolean) = putB(c, "keep_open_after_send", v)
-    /** الكتابة بالتمرير على الحروف (شغّالة افتراضياً) */
-    fun swipeTyping(c: Context) = getB(c, "swipe_typing", true)
-    fun setSwipeTyping(c: Context, v: Boolean) = putB(c, "swipe_typing", v)
+    /** الكتابة بالتمرير على الحروف (طافية افتراضياً) */
+    fun swipeTyping(c: Context) = getB(c, "swipe_typing_v2", false)
+    fun setSwipeTyping(c: Context, v: Boolean) = putB(c, "swipe_typing_v2", v)
     /** التصحيح التلقائي عند المسافة/الترقيم (طافي افتراضياً حتى ما يغيّر كلماتك بدون ما تنتبه) */
-    fun autocorrect(c: Context) = getB(c, "autocorrect", false)
-    fun setAutocorrect(c: Context, v: Boolean) = putB(c, "autocorrect", v)
+    fun autocorrect(c: Context) = getB(c, "autocorrect_v2", false)
+    fun setAutocorrect(c: Context, v: Boolean) = putB(c, "autocorrect_v2", v)
+    /** عرض الأزرار كنسبة: 80 أضيق – 120 أعرض (100 = الطبيعي) */
+    fun keyWidthPct(c: Context) = getI(c, "key_width_pct", 100, 80, 120)
+    fun setKeyWidthPct(c: Context, v: Int) = putI(c, "key_width_pct", v, 80, 120)
     /** لغة الكتابة الصوتية: 0 حسب لغة الكيبورد، 1 عربي عراقي، 2 English */
     fun voiceLang(c: Context) = getI(c, "voice_lang", 0, 0, 2)
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)

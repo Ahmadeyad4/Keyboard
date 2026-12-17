@@ -358,6 +358,7 @@ class SettingsPage(
     private fun dimensions(card: LinearLayout) {
         sliderRow(card, "ارتفاع الكيبورد", 70, 150, pctF(Prefs.scale(act)), pct) { Prefs.setScale(act, it / 100f) }
         sliderRow(card, "عرض الكيبورد", 70, 100, Prefs.widthPct(act), pct) { Prefs.setWidthPct(act, it) }
+        sliderRow(card, "عرض الأزرار", 80, 120, Prefs.keyWidthPct(act), pct) { Prefs.setKeyWidthPct(act, it) }
         choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
             { Prefs.align(act) }, { Prefs.setAlign(act, it) })
         sliderRow(card, "حجم الإيموجي", 70, 150, pctF(Prefs.emoji(act)), pct, emoji = true) { Prefs.setEmoji(act, it / 100f) }

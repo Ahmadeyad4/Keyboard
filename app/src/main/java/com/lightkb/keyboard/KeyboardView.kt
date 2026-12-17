@@ -157,6 +157,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var langMode = 0   // 0 الاثنين، 1 سحب المسافة فقط، 2 زر 🌐 فقط
     private var hintsOn = true
     private var keyAlpha = 255
+    private var keyWidthPct = 100
     private var bgBmp: Bitmap? = null
     private val bgSrc = Rect()
     private val bgDst = Rect()
@@ -228,6 +229,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         gap = c.dp(Prefs.keyGap(c)).toFloat()
         radius = c.dp(20) * Prefs.keyRadius(c) / 100f
         keyAlpha = Prefs.keyAlpha(c) * 255 / 100
+        keyWidthPct = Prefs.keyWidthPct(c)
         val tf = Fonts.typeface(Prefs.fontStyle(c))
         textPaint.color = colors.text
         textPaint.typeface = tf
@@ -459,7 +461,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val cat = if (mode == 2) curCat() else -1
         for (row in rows) for (k in row.keys) {
             if (k.label.isEmpty()) continue
-            rect.set(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap)
+            // عرض الأزرار: نوسّع/نضيّق الزر أفقياً حول مركزه (منطقة اللمس تبقى نفسها)
+            val expand = k.r.width() * (keyWidthPct - 100) / 200f
+            rect.set(
+                maxOf(x0, k.r.left + gap - expand), k.r.top + gap,
+                minOf(x0 + contentW, k.r.right - gap + expand), k.r.bottom - gap
+            )
             if (k.code == SBAR) { drawSearchBar(c); continue }
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
             keyPaint.color = when {
