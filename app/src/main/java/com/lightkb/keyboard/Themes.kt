@@ -90,6 +90,8 @@ class Colors(ctx: Context) {
     val pressed = p.pressed
     val text = p.text
     val accent = p.accent
+    /** لون تمييز صفحات الإعدادات (مستقل عن ثيم الكيبورد إذا اختاره المستخدم) */
+    val settingsAccent = Prefs.settingsAccent(ctx).let { if (it == 0) p.accent else it }
 
     // ألوان شكل القائمة (بطاقات + فواصل) بنفس روح إعدادات سامسونغ
     val page = if (night) 0xFF0F0F12.toInt() else 0xFFF1F1F6.toInt()

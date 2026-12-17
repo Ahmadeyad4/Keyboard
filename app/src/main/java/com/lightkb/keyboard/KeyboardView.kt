@@ -1,6 +1,7 @@
 package com.lightkb.keyboard
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -158,6 +159,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var hintsOn = true
     private var keyAlpha = 255
     private var keyWidthPct = 100
+    private var pressedCol = 0
+    private var shiftCol = 0
+    private var borderW = 0f
+    private var borderCol = 0
+    private var shadowOn = false
+    private var hintSizePct = 100
+    private var bgAlpha = 255
     private var bgBmp: Bitmap? = null
     private val bgSrc = Rect()
     private val bgDst = Rect()
@@ -198,7 +206,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private val repeat = object : Runnable {
-        override fun run() { doDelete(); hd.postDelayed(this, 45) }
+        override fun run() { doDelete(); hd.postDelayed(this, Prefs.deleteRepeatMs(context).toLong()) }
     }
 
     init { applyTheme(); build() }
@@ -230,11 +238,21 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         radius = c.dp(20) * Prefs.keyRadius(c) / 100f
         keyAlpha = Prefs.keyAlpha(c) * 255 / 100
         keyWidthPct = Prefs.keyWidthPct(c)
+        pressedCol = Prefs.pressedColor(c)
+        shiftCol = Prefs.shiftColor(c)
+        borderW = c.dp(Prefs.keyBorderWidth(c)).toFloat()
+        borderCol = Prefs.keyBorderColor(c)
+        shadowOn = Prefs.keyShadow(c)
+        hintSizePct = Prefs.hintSizePct(c)
+        bgAlpha = Prefs.bgAlpha(c) * 255 / 100
+        // لون الحرف البديل يُطبّق بعد اللون الافتراضي تحت
         val tf = Fonts.typeface(Prefs.fontStyle(c))
         textPaint.color = colors.text
         textPaint.typeface = tf
         hintPaint.color = (colors.text and 0x00FFFFFF) or (0x99 shl 24)
         hintPaint.typeface = tf
+        val hc = Prefs.hintColor(c)
+        if (hc != 0) hintPaint.color = hc
         bgBmp = BgImage.get(c)
     }
 
@@ -248,7 +266,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val sy = (b.height - sh) / 2
         bgSrc.set(sx, sy, sx + sw, sy + sh)
         bgDst.set(0, 0, vw, vh)
-        c.drawBitmap(b, bgSrc, bgDst, null)
+        c.drawBitmap(b, bgSrc, bgDst, Paint().apply { alpha = bgAlpha })
     }
 
     fun setSuggestion(item: ClipItem?) {
@@ -401,7 +419,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val w = fullW * Prefs.widthPct(context) / 100f
         contentW = w
         x0 = when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
-        val unit = context.dp(46) * Prefs.scale(context) * (if (searching) 0.9f else 1f)
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val scaleF = if (landscape) Prefs.landscapeScale(context) else Prefs.scale(context)
+        val unit = context.dp(46) * scaleF * (if (searching) 0.9f else 1f)
         val maxCols = lang.rows[0].size.toFloat()
         var y = padTop
         for (row in rows) {
@@ -455,7 +475,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(colors.bg)
+        c.drawColor((bgAlpha shl 24) or (colors.bg and 0x00FFFFFF))
         bgBmp?.let { drawBg(c, it) }
         val fs = Prefs.font(context)
         val cat = if (mode == 2) curCat() else -1
@@ -470,10 +490,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (k.code == SBAR) { drawSearchBar(c); continue }
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
             keyPaint.color = when {
-                k === pressed -> colors.pressed
+                k === pressed -> if (pressedCol != 0) pressedCol else colors.pressed
                 k.code == 0 && k.label == picked -> colors.pressed
                 k.code <= TLANG && k.code > TLANG - TR_LANGS.size && TR_LANGS[TLANG - k.code].first == targetLang -> colors.pressed
-                k.code == SHIFT && shift > 0 -> colors.pressed
+                k.code == SHIFT && shift > 0 -> when {
+                    shiftCol != 0 -> shiftCol
+                    pressedCol != 0 -> pressedCol
+                    else -> colors.pressed
+                }
                 k.code <= CAT && CAT - k.code == cat -> colors.pressed
                 k.code <= WORD && k.code >= WORD - 2 -> sugBg()
                 k.code != 0 && k.code != SPACE && k.code > CAT -> colors.special
@@ -481,7 +505,25 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 else -> colors.key
             }
             if (keyAlpha < 255) keyPaint.alpha = keyAlpha
+            if (shadowOn) {
+                val fillCol = keyPaint.color
+                keyPaint.color = 0x33000000
+                val off = context.dp(2).toFloat()
+                rect.offset(0f, off)
+                c.drawRoundRect(rect, radius, radius, keyPaint)
+                rect.offset(0f, -off)
+                keyPaint.color = fillCol
+            }
             c.drawRoundRect(rect, radius, radius, keyPaint)
+            if (borderW > 0f) {
+                keyPaint.style = Paint.Style.STROKE
+                keyPaint.strokeWidth = borderW
+                keyPaint.color = if (borderCol != 0) borderCol else colors.text
+                keyPaint.alpha = 160
+                c.drawRoundRect(rect, radius, radius, keyPaint)
+                keyPaint.style = Paint.Style.FILL
+                keyPaint.alpha = 255
+            }
             if (k.code == SEARCH) {
                 drawMagnifier(c, rect.centerX(), rect.centerY(), rect.height() * 0.6f, colors.text)
                 continue
@@ -513,7 +555,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             val dy = if (hint != null) rect.height() * 0.05f else 0f
             c.drawText(label, rect.centerX(), rect.centerY() + dy - (fm.ascent + fm.descent) / 2, textPaint)
             if (hint != null) {
-                hintPaint.textSize = minOf(rect.height() * 0.25f * fs, rect.height() * 0.32f)
+                hintPaint.textSize = minOf(rect.height() * 0.25f * fs * hintSizePct / 100f, rect.height() * 0.45f)
                 val hm = hintPaint.fontMetrics
                 c.drawText(hint, rect.left + rect.width() * 0.10f, rect.top + rect.height() * 0.07f - hm.ascent, hintPaint)
             }

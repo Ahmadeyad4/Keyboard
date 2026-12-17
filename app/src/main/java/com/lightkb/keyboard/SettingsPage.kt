@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -65,6 +67,7 @@ class SettingsPage(
 
         when (page) {
             MAIN -> {
+                searchBox()
                 category(LOOK, "الثيمات والألوان والخط")
                 category(SIZE, "الارتفاع والعرض وأحجام الحروف")
                 category(TYPING, "الضغط المطوّل والاقتراحات والاختصارات")
@@ -88,6 +91,53 @@ class SettingsPage(
             GENERAL -> section("إعادة الضبط") { reset(it) }
             LANG_LIST -> section("فعّل اللغات اللي تكتب بيها") { languageList(it) }
         }
+    }
+
+    /** بحث داخل الإعدادات: اكتب اسم الإعداد ويطلع لك القسم مالته */
+    private fun searchBox() {
+        val index = listOf(
+            "الثيم والألوان" to LOOK, "لون التفعيل" to LOOK, "لون الإطفاء" to LOOK,
+            "لون تمييز الإعدادات" to LOOK, "لون الزر المضغوط" to LOOK, "لون Shift" to LOOK,
+            "صورة الخلفية" to LOOK, "شفافية الأزرار" to LOOK, "شفافية خلفية الكيبورد" to LOOK,
+            "استدارة الأزرار" to LOOK, "المسافة بين الأزرار" to LOOK, "حجم الحروف" to LOOK,
+            "نوع الخط" to LOOK, "الحرف البديل" to LOOK, "حدود الأزرار" to LOOK, "ظل الأزرار" to LOOK,
+            "ارتفاع الكيبورد" to SIZE, "ارتفاع الكيبورد أفقي" to SIZE, "عرض الكيبورد" to SIZE,
+            "عرض الأزرار" to SIZE, "صف الأرقام" to SIZE, "مفتاح الإيموجي" to SIZE,
+            "الضغط المطوّل" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING,
+            "اقتراح الكلمات" to TYPING, "الحافظة" to TYPING, "بقاء الكيبورد مفتوحاً بعد الإرسال" to TYPING,
+            "سرعة تكرار الحذف" to TYPING, "مدة الاحتفاظ بالحافظة" to TYPING, "حفظ صور الحافظة" to TYPING,
+            "الكتابة بالتمرير" to TYPING, "التصحيح التلقائي" to TYPING, "الكتابة الصوتية" to TYPING,
+            "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
+            "لغات الكتابة" to LANGS, "تبديل اللغة" to LANGS, "الأرقام العربية" to LANGS,
+            "الاهتزاز" to SOUND, "صوت الضغط" to SOUND,
+            "شريط الأدوات" to TOOLBAR, "ترتيب الأزرار" to TOOLBAR,
+            "إعادة ضبط" to GENERAL, "التحديث" to GENERAL
+        )
+        val card = ui.card()
+        val results = LinearLayout(act).apply { orientation = VERTICAL }
+        val input = android.widget.EditText(act).apply {
+            hint = "🔍 ابحث بالإعدادات…"
+            textSize = 15f
+            setTextColor(c.ui); setHintTextColor(c.sub)
+            background = null
+            setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(14))
+        }
+        fun norm(t: String) = t.replace("ة", "ه").replace("إ", "ا").replace("أ", "ا").trim()
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {
+                results.removeAllViews()
+                val q = norm(s?.toString() ?: "")
+                if (q.isEmpty()) return
+                for ((name, target) in index.filter { norm(it.first).contains(q) }) {
+                    results.addView(ui.row(name, titles[target], ui.chevron()) { onOpen(target) }.view)
+                }
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        card.addView(input)
+        card.addView(results)
+        addView(card, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
     }
 
     /** مستطيل مستقل لكل قسم بالصفحة الرئيسية */
@@ -155,8 +205,8 @@ class SettingsPage(
             layoutDirection = View.LAYOUT_DIRECTION_LTR   // الأصغر يسار دايماً
             setMax(hi - lo)
             progress = cur.coerceIn(lo, hi) - lo
-            progressTintList = ColorStateList.valueOf(c.accent)
-            thumbTintList = ColorStateList.valueOf(c.accent)
+            progressTintList = ColorStateList.valueOf(c.settingsAccent)
+            thumbTintList = ColorStateList.valueOf(c.settingsAccent)
         }
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
@@ -214,7 +264,13 @@ class SettingsPage(
         }
         ui.add(card, bgRow.view)
 
+        genericColorRow(card, "لون التفعيل (السويتشات)", Prefs.switchOnColor(act), c.settingsAccent) { Prefs.setSwitchOnColor(act, it) }
+        genericColorRow(card, "لون الإطفاء (السويتشات)", Prefs.switchOffColor(act), 0xFF9E9EA3.toInt()) { Prefs.setSwitchOffColor(act, it) }
+        genericColorRow(card, "لون تمييز الإعدادات", Prefs.settingsAccent(act), c.accent) { Prefs.setSettingsAccent(act, it) }
+        genericColorRow(card, "لون الزر المضغوط", Prefs.pressedColor(act), c.pressed) { Prefs.setPressedColor(act, it) }
+        genericColorRow(card, "لون Shift المفعّل", Prefs.shiftColor(act), c.pressed) { Prefs.setShiftColor(act, it) }
         sliderRow(card, "شفافية الأزرار", 30, 100, Prefs.keyAlpha(act), pct) { Prefs.setKeyAlpha(act, it) }
+        sliderRow(card, "شفافية خلفية الكيبورد", 30, 100, Prefs.bgAlpha(act), pct) { Prefs.setBgAlpha(act, it) }
     }
 
     /** صف الثيمات الجاهزة + «مخصص» */
@@ -304,6 +360,25 @@ class SettingsPage(
         }.view)
     }
 
+    /** صف لون عام: افتراضي أو اختيار لون (لألوان التفعيل/المضغوط/الحدود…) */
+    private fun genericColorRow(card: LinearLayout, title: String, cur: Int, defaultCol: Int, set: (Int) -> Unit) {
+        val dot = View(act).apply {
+            background = GradientDrawable().apply {
+                setColor(if (cur == 0) defaultCol else cur)
+                cornerRadius = act.dp(8).toFloat(); setStroke(act.dp(1), c.divider)
+            }
+        }
+        val holder = FrameLayout(act).apply { addView(dot, FrameLayout.LayoutParams(act.dp(36), act.dp(36))) }
+        ui.add(card, ui.row(title, if (cur == 0) "الافتراضي" else hex(cur), holder) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+                .setItems(arrayOf("الافتراضي", "اختيار لون")) { _, i ->
+                    if (i == 0) { set(0); onRebuild() }
+                    else colorDialog(title, if (cur == 0) defaultCol else cur) { col -> set(col); onRebuild() }
+                }
+                .show()
+        }.view)
+    }
+
     /** منتقي ألوان بسيط: ثلاثة أشرطة R G B مع معاينة */
     private fun colorDialog(title: String, cur: Int, done: (Int) -> Unit) {
         val rgb = intArrayOf((cur shr 16) and 0xFF, (cur shr 8) and 0xFF, cur and 0xFF)
@@ -351,12 +426,18 @@ class SettingsPage(
         sliderRow(card, "حجم الحروف", 70, 150, pctF(Prefs.font(act)), pct) { Prefs.setFont(act, it / 100f) }
         choiceRow(card, "نوع الخط", Fonts.names, { Prefs.fontStyle(act) }, { Prefs.setFontStyle(act, it) })
         switchRow(card, "الحرف البديل الصغير", "يظهر فوق الزر (أ إ ة گ چ …)", Prefs.hints(act)) { Prefs.setHints(act, it) }
+        genericColorRow(card, "لون الحرف البديل", Prefs.hintColor(act), c.text) { Prefs.setHintColor(act, it) }
+        sliderRow(card, "حجم الحرف البديل", 70, 150, Prefs.hintSizePct(act), pct) { Prefs.setHintSizePct(act, it) }
+        sliderRow(card, "سمك حدود الأزرار", 0, 4, Prefs.keyBorderWidth(act), { "$it dp" }) { Prefs.setKeyBorderWidth(act, it) }
+        genericColorRow(card, "لون حدود الأزرار", Prefs.keyBorderColor(act), c.text) { Prefs.setKeyBorderColor(act, it) }
+        switchRow(card, "ظل الأزرار", "ظل خفيف تحت كل زر", Prefs.keyShadow(act)) { Prefs.setKeyShadow(act, it) }
     }
 
     // ------------------------------------------------------------ الأبعاد
 
     private fun dimensions(card: LinearLayout) {
         sliderRow(card, "ارتفاع الكيبورد", 70, 150, pctF(Prefs.scale(act)), pct) { Prefs.setScale(act, it / 100f) }
+        sliderRow(card, "ارتفاع الكيبورد (أفقي)", 70, 150, pctF(Prefs.landscapeScale(act)), pct) { Prefs.setLandscapeScale(act, it / 100f) }
         sliderRow(card, "عرض الكيبورد", 70, 100, Prefs.widthPct(act), pct) { Prefs.setWidthPct(act, it) }
         sliderRow(card, "عرض الأزرار", 80, 120, Prefs.keyWidthPct(act), pct) { Prefs.setKeyWidthPct(act, it) }
         choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
@@ -383,6 +464,12 @@ class SettingsPage(
         }
         switchRow(card, "بقاء الكيبورد مفتوحاً بعد الإرسال", "إذا التطبيق سكّر الكيبورد بعد الإرسال، يرجع يفتح مثل ما كان (حافظة أو حروف)", Prefs.keepOpenAfterSend(act)) {
             Prefs.setKeepOpenAfterSend(act, it)
+        }
+        sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }) { Prefs.setDeleteRepeatMs(act, it) }
+        choiceRow(card, "مدة الاحتفاظ بالحافظة", listOf("دائماً", "يوم واحد", "أسبوع", "شهر"),
+            { Prefs.clipRetention(act) }, { Prefs.setClipRetention(act, it) })
+        switchRow(card, "حفظ صور الحافظة", "إذا طفيته ما تنحفظ الصور المنسوخة", Prefs.clipSaveImages(act)) {
+            Prefs.setClipSaveImages(act, it)
         }
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)

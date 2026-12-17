@@ -69,7 +69,7 @@ object Prefs {
 
     /** بصمة المظهر: تتغير كلما تغيّر أي شي يؤثر على ألوان لوحات الكيبورد، حتى تُعاد بناؤها */
     fun themeSig(c: Context) =
-        "${themeMode(c)}|${themePreset(c)}|${customBg(c)}|${customKey(c)}|${customText(c)}|${customAccent(c)}|${BgImage.stamp(c)}"
+        "${themeMode(c)}|${themePreset(c)}|${customBg(c)}|${customKey(c)}|${customText(c)}|${customAccent(c)}|${BgImage.stamp(c)}|${switchOnColor(c)}|${switchOffColor(c)}|${settingsAccent(c)}|${pressedColor(c)}|${shiftColor(c)}|${keyBorderColor(c)}|${hintColor(c)}"
 
     // ======================= الكتابة =======================
     /** صف أرقام فوق الحروف (طافي افتراضياً) */
@@ -118,6 +118,43 @@ object Prefs {
     /** عرض الأزرار كنسبة: 80 أضيق – 120 أعرض (100 = الطبيعي) */
     fun keyWidthPct(c: Context) = getI(c, "key_width_pct", 100, 80, 120)
     fun setKeyWidthPct(c: Context, v: Int) = putI(c, "key_width_pct", v, 80, 120)
+    // ألوان مخصصة (0 = الافتراضي من الثيم)
+    fun switchOnColor(c: Context) = sp(c).getInt("switch_on_color", 0)
+    fun setSwitchOnColor(c: Context, v: Int) = sp(c).edit().putInt("switch_on_color", v).apply()
+    fun switchOffColor(c: Context) = sp(c).getInt("switch_off_color", 0)
+    fun setSwitchOffColor(c: Context, v: Int) = sp(c).edit().putInt("switch_off_color", v).apply()
+    fun settingsAccent(c: Context) = sp(c).getInt("settings_accent", 0)
+    fun setSettingsAccent(c: Context, v: Int) = sp(c).edit().putInt("settings_accent", v).apply()
+    fun pressedColor(c: Context) = sp(c).getInt("pressed_color", 0)
+    fun setPressedColor(c: Context, v: Int) = sp(c).edit().putInt("pressed_color", v).apply()
+    fun shiftColor(c: Context) = sp(c).getInt("shift_color", 0)
+    fun setShiftColor(c: Context, v: Int) = sp(c).edit().putInt("shift_color", v).apply()
+    fun keyBorderColor(c: Context) = sp(c).getInt("key_border_color", 0)
+    fun setKeyBorderColor(c: Context, v: Int) = sp(c).edit().putInt("key_border_color", v).apply()
+    fun hintColor(c: Context) = sp(c).getInt("hint_color", 0)
+    fun setHintColor(c: Context, v: Int) = sp(c).edit().putInt("hint_color", v).apply()
+    /** سمك حدود الأزرار بالـ dp (0 = بدون حدود) */
+    fun keyBorderWidth(c: Context) = getI(c, "key_border_width", 0, 0, 4)
+    fun setKeyBorderWidth(c: Context, v: Int) = putI(c, "key_border_width", v, 0, 4)
+    fun keyShadow(c: Context) = getB(c, "key_shadow", false)
+    fun setKeyShadow(c: Context, v: Boolean) = putB(c, "key_shadow", v)
+    /** حجم الحرف البديل الصغير كنسبة */
+    fun hintSizePct(c: Context) = getI(c, "hint_size_pct", 100, 70, 150)
+    fun setHintSizePct(c: Context, v: Int) = putI(c, "hint_size_pct", v, 70, 150)
+    /** شفافية خلفية الكيبورد 30 – 100 % */
+    fun bgAlpha(c: Context) = getI(c, "bg_alpha", 100, 30, 100)
+    fun setBgAlpha(c: Context, v: Int) = putI(c, "bg_alpha", v, 30, 100)
+    /** ارتفاع الكيبورد بالوضع الأفقي (نسبة مستقلة) */
+    fun landscapeScale(c: Context) = sp(c).getFloat("landscape_scale", 0.85f)
+    fun setLandscapeScale(c: Context, v: Float) = sp(c).edit().putFloat("landscape_scale", v.coerceIn(0.7f, 1.5f)).apply()
+    /** تكرار الحذف عند الضغط المطوّل: كل كم ميلي ثانية (الأقل = أسرع) */
+    fun deleteRepeatMs(c: Context) = getI(c, "delete_repeat_ms", 45, 25, 120)
+    fun setDeleteRepeatMs(c: Context, v: Int) = putI(c, "delete_repeat_ms", v, 25, 120)
+    /** مدة الاحتفاظ بالحافظة: 0 دائماً، 1 يوم، 2 أسبوع، 3 شهر */
+    fun clipRetention(c: Context) = getI(c, "clip_retention", 0, 0, 3)
+    fun setClipRetention(c: Context, v: Int) = putI(c, "clip_retention", v, 0, 3)
+    fun clipSaveImages(c: Context) = getB(c, "clip_save_images", true)
+    fun setClipSaveImages(c: Context, v: Boolean) = putB(c, "clip_save_images", v)
     /** لغة الكتابة الصوتية: 0 حسب لغة الكيبورد، 1 عربي عراقي، 2 English */
     fun voiceLang(c: Context) = getI(c, "voice_lang", 0, 0, 2)
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)

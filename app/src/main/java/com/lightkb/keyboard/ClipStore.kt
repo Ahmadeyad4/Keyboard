@@ -80,6 +80,15 @@ object ClipStore {
         if (c.type == IMAGE) imageFile(ctx, c.data).delete()
     }
 
+    /** يحذف المنسوخات القديمة حسب مدة الاحتفاظ (المثبّتة والقوائم المخصصة ما تنحذف) */
+    private fun pruneExpired(ctx: Context) {
+        val days = when (Prefs.clipRetention(ctx)) { 1 -> 1L; 2 -> 7L; 3 -> 30L; else -> 0L }
+        if (days == 0L) return
+        val cutoff = System.currentTimeMillis() - days * 24 * 60 * 60 * 1000
+        val expired = items.filter { it.group == 0L && !it.pinned && it.id < cutoff }
+        if (expired.isNotEmpty()) { expired.forEach { drop(ctx, it) }; save(ctx) }
+    }
+
     private fun trim(ctx: Context) {
         while (items.count { it.group == 0L && !it.pinned } > MAX)
             drop(ctx, items.last { it.group == 0L && !it.pinned })
@@ -87,7 +96,7 @@ object ClipStore {
 
     /** عناصر قائمة معينة (0 = المنسوخات: المثبّتة أولاً ثم الأحدث) */
     @Synchronized fun all(ctx: Context, group: Long = 0L): List<ClipItem> {
-        ensure(ctx)
+        ensure(ctx); pruneExpired(ctx)
         val l = items.filter { it.group == group }
         return if (group == 0L) l.filter { it.pinned } + l.filter { !it.pinned } else l
     }
@@ -128,6 +137,7 @@ object ClipStore {
 
     /** ينسخ الصورة لمجلد التطبيق (لأن رابط الحافظة مؤقت). يرجع العنصر إذا نجح. */
     fun addImage(ctx: Context, uri: Uri, mime: String): ClipItem? {
+        if (!Prefs.clipSaveImages(ctx)) return null
         return try {
             val ext = extFor(mime)
             val dir = File(ctx.filesDir, "clips").apply { mkdirs() }

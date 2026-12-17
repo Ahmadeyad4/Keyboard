@@ -59,7 +59,9 @@ class ListUi(private val ctx: Context, val c: Colors, private val compact: Boole
         isChecked = init
         val st = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         thumbTintList = ColorStateList(st, intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()))
-        trackTintList = ColorStateList(st, intArrayOf(c.accent, 0xFF9E9EA3.toInt()))
+        val onCol = Prefs.switchOnColor(ctx).let { if (it == 0) c.settingsAccent else it }
+        val offCol = Prefs.switchOffColor(ctx).let { if (it == 0) 0xFF9E9EA3.toInt() else it }
+        trackTintList = ColorStateList(st, intArrayOf(onCol, offCol))
         setOnCheckedChangeListener { _, v -> set(v) }
     }
 
@@ -80,7 +82,7 @@ class ListUi(private val ctx: Context, val c: Colors, private val compact: Boole
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         val s = TextView(ctx).apply {
-            text = sub ?: ""; textSize = if (compact) 11f else 12f; setTextColor(c.accent)
+            text = sub ?: ""; textSize = if (compact) 11f else 12f; setTextColor(c.settingsAccent)
             visibility = if (sub == null) View.GONE else View.VISIBLE
         }
         col.addView(t); col.addView(s)
