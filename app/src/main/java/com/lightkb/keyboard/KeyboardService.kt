@@ -46,6 +46,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var reopenedAt = 0L
     private var inputFinishedAt = 0L   // وقت انتهاء الإدخال فعلياً (خروج من التطبيق)
     private var editorPkgBeforeHide: String? = null
+    private var userClosingAt = 0L   // ضغطت رجوع بنفسك حتى تسكّر الكيبورد
     private var glideWord = ""         // آخر كلمة انكتبت بالتمرير
     private var glideAlts: List<String> = emptyList()
     private val ui = Handler(Looper.getMainLooper())
@@ -289,12 +290,22 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      * إذا الخيار مفعّل والحافظة كانت مفتوحة، نطلب إعادة فتح الكيبورد
      * ويرجع على الحافظة نفسها. إذا سكّرته أنت مرة ثانية بسرعة ما نعيد فتحه.
      */
+    /** زر الرجوع: أنت تسكّر الكيبورد بنفسك، فما نعيد فتحه */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && (event?.repeatCount ?: 0) == 0) {
+            userClosingAt = System.currentTimeMillis()
+            restorePending = false; panelBeforeHide = null
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onWindowHidden() {
         super.onWindowHidden()
         if (!Prefs.keepOpenAfterSend(this)) return
         if (!::kv.isInitialized) return
         val now = System.currentTimeMillis()
-        if (now - reopenedAt < 2500) { restorePending = false; panelBeforeHide = null; return }   // أنت سكّرته بنفسك
+        if (now - userClosingAt < 1500) { restorePending = false; panelBeforeHide = null; return }   // ضغطت رجوع
+        if (now - reopenedAt < 2500) { restorePending = false; panelBeforeHide = null; return }   // سكّرته بعد إعادة الفتح
         restorePending = true
         editorPkgBeforeHide = currentInputEditorInfo?.packageName
         panelBeforeHide = currentPanel
@@ -305,7 +316,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             val leftApp = ei == null || ei.inputType == 0 ||
                 ei.packageName?.contains("launcher", ignoreCase = true) == true ||
                 (inputFinishedAt >= panelBeforeHideAt - 500 && ei.packageName != editorPkgBeforeHide)
-            if (leftApp) { restorePending = false; panelBeforeHide = null }
+            if (leftApp || System.currentTimeMillis() - userClosingAt < 1500) {
+                restorePending = false; panelBeforeHide = null
+            }
             if (Prefs.keepOpenAfterSend(this) && restorePending) {
                 reopenedAt = System.currentTimeMillis()
                 if (Build.VERSION.SDK_INT >= 28) {
