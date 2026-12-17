@@ -435,36 +435,71 @@ class SettingsPage(
             override fun onSearchClosed(kind: Int) {}
         })
         preview.showLang(lang)
+        val keys = lang.rows.flatten() + "."
+        // رموز صفحتي ?123
+        val symbols = "@#$%&-+()/*\"':;!?؟،؛~_=<>[]{}|`•√π÷×¶∆^°\\€£¥©®™℅¢¤±µ¿¡★"
+
+        /** ينقل الحرف للزر المختار ويصير الأول، ويحذفه من أي زر ثاني */
+        fun move(ch: Char) {
+            for (k in keys) {
+                val old = Prefs.alts(act, lang, k)
+                if (k != key && ch in old) Prefs.setAlts(act, lang, k, old.filter { it != ch })
+            }
+            Prefs.setAlts(act, lang, key, ch + Prefs.alts(act, lang, key).filter { it != ch })
+            onChange(false)
+        }
+
         fun draw() {
             box.removeAllViews()
             preview.picked = key
-            val list = Prefs.alts(act, lang, key).toMutableList()
-            fun save() { Prefs.setAlts(act, lang, key, list.joinToString("")); onChange(false); draw() }
+            val list = Prefs.alts(act, lang, key)
 
-            box.addView(TextView(act).apply {
-                text = "بدائل «$key»: دوس البديل حتى يصير الأول، واضغط مطوّل حتى تحذفه"
-                textSize = 13f; gravity = Gravity.CENTER; setTextColor(c.sub)
+            fun title(t: String) = box.addView(TextView(act).apply {
+                text = t; textSize = 13f; gravity = Gravity.CENTER; setTextColor(c.sub)
+                setPadding(0, act.dp(6), 0, act.dp(4))
             })
-            val chips = LinearLayout(act)
-            list.forEachIndexed { i, ch ->
-                val chip = cell(shown(ch), i == 0, 22f) { list.removeAt(i); list.add(0, ch); save() }
-                chip.setOnLongClickListener { list.removeAt(i); save(); true }
-                chips.addView(chip, LinearLayout.LayoutParams(act.dp(46), act.dp(48)).apply { marginEnd = act.dp(4) })
+            /** صفوف من 7 خانات */
+            fun grid(items: List<View>) {
+                for (part in items.chunked(7)) {
+                    val line = LinearLayout(act).apply { weightSum = 7f }
+                    for (v in part) line.addView(v, LinearLayout.LayoutParams(0, act.dp(48), 1f))
+                    box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+                }
             }
-            box.addView(HorizontalScrollView(act).apply { addView(chips) },
-                LinearLayout.LayoutParams(MATCH, act.dp(48)).apply { topMargin = act.dp(6) })
+
+            title("بدائل «$key»: دوس حتى يصير الأول، واضغط مطوّل حتى تحذفه")
+            if (list.isEmpty()) title("ماكو بدائل، اختار من تحت")
+            grid(list.mapIndexed { i, ch ->
+                cell(shown(ch), i == 0, 20f) { move(ch); draw() }.apply {
+                    setOnLongClickListener {
+                        Prefs.setAlts(act, lang, key, list.filter { it != ch }); onChange(false); draw(); true
+                    }
+                }
+            })
+
+            title("كل الأحرف والرموز: دوس حتى تنقله إلى «$key»")
+            val owner = HashMap<Char, String>()
+            for (k in keys) for (ch in Prefs.alts(act, lang, k)) owner[ch] = k
+            val all = (lang.alts.values.joinToString("") + owner.keys.joinToString("") + symbols)
+                .toList().distinct().filter { it !in list }
+            grid(all.map { ch ->
+                val from = owner[ch]
+                // السطر الصغير يبين الحرف اللي ماخذه هسه
+                cell(if (from == null) shown(ch) else shown(ch) + "\n" + from, false,
+                    if (from == null) 20f else 14f) { move(ch); draw() }
+            })
 
             val add = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
-            val input = android.widget.EditText(act).apply { hint = "حرف جديد"; setSingleLine() }
+            val input = android.widget.EditText(act).apply { hint = "حرف غير موجود بالقائمة"; setSingleLine() }
             add.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f))
             add.addView(cell("＋ إضافة", false, 14f) {
-                input.text.toString().forEach { if (!it.isWhitespace() && it !in list) list.add(it) }
-                save()
+                input.text.toString().filter { !it.isWhitespace() }.reversed().forEach { move(it) }
+                draw()
             }, LinearLayout.LayoutParams(act.dp(90), act.dp(40)))
             box.addView(add)
 
-            box.addView(cell("↺ رجّع «$key» للافتراضي", false, 14f) {
-                Prefs.resetAlts(act, lang, key); onChange(false); draw()
+            box.addView(cell("↺ رجّع كل الحروف للافتراضي", false, 14f) {
+                keys.forEach { Prefs.resetAlts(act, lang, it) }; onChange(false); draw()
             }, LinearLayout.LayoutParams(MATCH, act.dp(40)).apply { topMargin = act.dp(8) })
         }
         preview.onPick = { key = it; draw() }
