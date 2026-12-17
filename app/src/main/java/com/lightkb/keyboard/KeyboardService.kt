@@ -291,8 +291,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         ui.postDelayed({
             if (Prefs.keepOpenAfterSend(this) && restorePending) {
                 reopenedAt = System.currentTimeMillis()
-                val shown = if (Build.VERSION.SDK_INT >= 28) requestShowSelf(0) else false
-                if (!shown && ::kv.isInitialized) {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    requestShowSelf(0)
+                } else if (::kv.isInitialized) {
                     try {
                         val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                         imm.showSoftInput(kv, 0)
