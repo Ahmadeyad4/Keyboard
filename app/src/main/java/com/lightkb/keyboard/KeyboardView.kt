@@ -295,6 +295,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
             }
         }
+        // إذا صف الأرقام مفعّل، صفحات الرموز تاخذ صف زيادة حتى يبقى نفس الارتفاع
+        val tall = Prefs.numRow(context) && !searching
         when (mode) {
             0 -> {
                 if (!searching && toolbar != null) rows += toolbar
@@ -314,13 +316,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             }
             1 -> {
                 if (!searching && toolbar != null) rows += toolbar
-                rows += Row(digitKeys(), true, 1f)
+                rows += Row(digitKeys(), true, if (tall) 0.85f else 1f)
+                if (tall) rows += Row("~_=<>[]{}|".map { Key(it.toString()) }, true, 1f)
                 rows += Row("@#$%&-+()/".map { Key(it.toString()) }, true, 1f)
                 rows += Row("*\"':;!?،؟".map { Key(it.toString()) }.let { listOf(Key("=\\<", SYM2, 1.5f)) + it } + Key("⌫", DEL, 1.5f), true, 1f)
                 rows += bottom(10f, Key("ABC", ABC, 1.5f))
             }
             3 -> {
                 if (!searching && toolbar != null) rows += toolbar
+                if (tall) rows += Row("√π∆¢¤±µ¿¡★".map { Key(it.toString()) }, true, 0.85f)
                 rows += Row("=×÷<>^[]{}".map { Key(it.toString()) }, true, 1f)
                 rows += Row("_\\|~`€£¥°•".map { Key(it.toString()) }, true, 1f)
                 rows += Row(listOf(Key("?123", SYM, 1.5f)) + "©®™…؛.,§¶".map { Key(it.toString()) } + Key("⌫", DEL, 1.5f), true, 1f)
@@ -329,7 +333,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             else -> {
                 try { Emoji.load(context) } catch (e: Exception) { }
                 rows += Row((listOf(Key("🔍", SEARCH, 1.2f)) + Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }).reversed(), true, 0.75f)
-                rows += Row(emptyList(), true, 3.2f)   // مكان الشبكة (تُرسم يدوياً)
+                rows += Row(emptyList(), true, if (tall) 4.05f else 3.2f)   // مكان الشبكة (تُرسم يدوياً)
                 rows += Row(
                     listOf(Key("ABC", ABC, 2f), Key(spaceLabel(), SPACE, 5f), Key("⌫", DEL, 2f)),
                     true, 0.8f
@@ -442,7 +446,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 k.code <= TLANG && k.code > TLANG - TR_LANGS.size && TR_LANGS[TLANG - k.code].first == targetLang -> colors.pressed
                 k.code == SHIFT && shift > 0 -> colors.pressed
                 k.code <= CAT && CAT - k.code == cat -> colors.pressed
-                k.code <= WORD && k.code >= WORD - 2 -> colors.key
+                k.code <= WORD && k.code >= WORD - 2 -> sugBg()
                 k.code != 0 && k.code != SPACE && k.code > CAT -> colors.special
                 k.code <= CAT -> colors.bg
                 else -> colors.key
@@ -464,7 +468,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 else -> k.label
             }
             if (k.code <= WORD && k.code >= WORD - 2) {   // الاختصار الطويل ينقص بثلاث نقاط
-                sugPaint.color = colors.text; sugPaint.typeface = textPaint.typeface
+                sugPaint.color = sugText(); sugPaint.typeface = textPaint.typeface
                 sugPaint.textSize = rect.height() * 0.42f
                 val t = TextUtils.ellipsize(label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
                 val m = sugPaint.fontMetrics
@@ -889,13 +893,23 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         c.drawText(s, left, rect.centerY() - (fm.ascent + fm.descent) / 2, barPaint)
     }
 
+    /** لون الاقتراحات: الأساسي نفس لون أزرار الشريط العلوي، إلا إذا المستخدم اختار لون */
+    private fun sugBg(): Int = Prefs.sugColor(context).let { if (it == 0) colors.special else it }
+
+    private fun sugText(): Int {
+        val col = Prefs.sugColor(context)
+        if (col == 0) return colors.text
+        val light = ((col shr 16 and 0xFF) * 299 + (col shr 8 and 0xFF) * 587 + (col and 0xFF) * 114) / 1000
+        return if (light > 140) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+    }
+
     private fun drawSuggestion(c: Canvas, down: Boolean) {
         val item = suggestion ?: return
         val h = rect.height()
-        keyPaint.color = if (down) colors.pressed else colors.key
+        keyPaint.color = if (down) colors.pressed else sugBg()
         c.drawRoundRect(rect, h / 2, h / 2, keyPaint)
 
-        sugPaint.color = colors.text
+        sugPaint.color = sugText()
         sugPaint.typeface = textPaint.typeface
         sugPaint.textSize = h * 0.40f
         val img = thumb

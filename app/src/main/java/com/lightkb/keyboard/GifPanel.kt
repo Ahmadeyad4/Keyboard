@@ -1,8 +1,12 @@
 package com.lightkb.keyboard
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -16,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.nio.ByteBuffer
 
 /**
  * لوحة GIF بسيطة من GIPHY: ما تنحمل إلا إذا ضغطت زر GIF.
@@ -41,7 +46,7 @@ class GifPanel(
     private val debounce = Runnable { load(pending) }
     private var curView = 0            // 0 عادي/بحث، 1 مفضلة، 2 الأخيرة
     private var flashId = 0
-    private val cache = LruCache<String, Bitmap>(80)
+    private val cache = LruCache<String, ByteArray>(80)
     private val favEmpty = "ما عندك مفضلة بعد\nاضغط مطوّلاً ع أي GIF لإضافته ⭐"
     private val recEmpty = "ما أرسلت GIF بعد"
 
@@ -99,14 +104,13 @@ class GifPanel(
         ui.postDelayed({ if (id == flashId && msg.text.toString() == t) say(null) }, 1500)
     }
 
-    private fun thumb(url: String): Bitmap? {
-        cache.get(url)?.let { return it }
-        return try {
-            val b = openUrl(url).use { BitmapFactory.decodeStream(it) }
-            if (b != null) cache.put(url, b)
-            b
-        } catch (e: Exception) { null }
-    }
+    /** يحمل الملف ويرجّع صورة متحركة (أندرويد 9+)، وأقدم من هذا صورة ثابتة */
+    private fun thumb(url: String): Drawable? = try {
+        val bytes = cache.get(url) ?: openUrl(url).use { it.readBytes() }.also { cache.put(url, it) }
+        if (Build.VERSION.SDK_INT >= 28)
+            ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+        else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { BitmapDrawable(resources, it) }
+    } catch (e: Exception) { null }
 
     /** يعرض GIF محفوظة (مفضلة أو أخيرة) */
     private fun showRefs(refs: List<GifRef>, empty: String, v: Int) {
@@ -120,8 +124,8 @@ class GifPanel(
         Thread {
             for (r in refs) {
                 if (my != token) return@Thread
-                val bmp = thumb(r.prev) ?: continue
-                ui.post { if (my == token) addThumb(bmp, r) }
+                val img = thumb(r.prev) ?: continue
+                ui.post { if (my == token) addThumb(img, r) }
             }
         }.start()
     }
@@ -150,8 +154,8 @@ class GifPanel(
                         im.getJSONObject("fixed_width_small").getString("url"),
                         im.getJSONObject("fixed_width").getString("url")
                     )
-                    val bmp = thumb(ref.prev) ?: continue
-                    ui.post { if (my == token) addThumb(bmp, ref) }
+                    val img = thumb(ref.prev) ?: continue
+                    ui.post { if (my == token) addThumb(img, ref) }
                 }
             } catch (e: Exception) {
                 ui.post { if (my == token) say("تعذر التحميل، تأكد من الإنترنت") }
@@ -159,10 +163,11 @@ class GifPanel(
         }.start()
     }
 
-    private fun addThumb(bmp: Bitmap, ref: GifRef) {
+    private fun addThumb(img: Drawable, ref: GifRef) {
         val w = resources.displayMetrics.widthPixels / 3
         val iv = ImageView(context).apply {
-            setImageBitmap(bmp)
+            setImageDrawable(img)
+            if (Build.VERSION.SDK_INT >= 28) (img as? AnimatedImageDrawable)?.start()
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
         val star = TextView(context).apply {

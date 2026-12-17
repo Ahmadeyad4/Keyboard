@@ -88,6 +88,9 @@ object Prefs {
         sp(c).edit().putString("alts_${lang.name}_$key", v).apply()
     fun resetAlts(c: Context, lang: Layouts.Lang, key: String) =
         sp(c).edit().remove("alts_${lang.name}_$key").apply()
+    /** 0 = اللون الأساسي (نفس أزرار الشريط) */
+    fun sugColor(c: Context) = sp(c).getInt("sug_color", 0)
+    fun setSugColor(c: Context, v: Int) = sp(c).edit().putInt("sug_color", v).apply()
     /** مدة الضغط المطوّل بالميلي ثانية */
     fun longPressDelay(c: Context) = getI(c, "lp_delay", 400, 200, 800)
     fun setLongPressDelay(c: Context, v: Int) = putI(c, "lp_delay", v, 200, 800)

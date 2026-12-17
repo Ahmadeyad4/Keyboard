@@ -190,6 +190,18 @@ class SettingsPage(
             colorRow(card, "لون التمييز", "accent", Prefs.customAccent(act))
         }
 
+        val sug = Prefs.sugColor(act)
+        ui.add(card, ui.row("لون الاقتراحات", if (sug == 0) "الأساسي" else hex(sug), ui.chevron()) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle("لون الاقتراحات")
+                .setItems(arrayOf("الأساسي (مثل أزرار الشريط)", "اختيار لون")) { _, i ->
+                    if (i == 0) { Prefs.setSugColor(act, 0); onRebuild() }
+                    else colorDialog("لون الاقتراحات", if (sug == 0) c.special else sug) { col ->
+                        Prefs.setSugColor(act, col); onRebuild()
+                    }
+                }
+                .show()
+        }.view)
+
         lateinit var bgRow: RowViews
         bgRow = ui.row("صورة الخلفية", if (BgImage.has(act)) "مفعّلة" else "بدون صورة", ui.chevron()) {
             if (!BgImage.has(act)) onPickBg()
