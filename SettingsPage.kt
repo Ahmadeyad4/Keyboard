@@ -1,0 +1,708 @@
+package com.lightkb.keyboard
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * صفحة الإعدادات الكاملة (داخل التطبيق). كل صف يحفظ بـ Prefs مباشرة، والكيبورد الحقيقي يقرأها.
+ *
+ * onChange(emoji): يُستدعى بعد أي تغيير حتى تتحدّث المعاينة الحية (emoji=true: اعرض شبكة الإيموجي).
+ * onRebuild(): تغيير يحتاج إعادة بناء الصفحة كاملة (ألوان الثيم مثلاً).
+ * onPickBg(): فتح معرض الصور لاختيار خلفية.
+ *
+ * لإضافة إعداد جديد: أضف دالتي get/set بـ Prefs.kt، ثم صفاً (switchRow / sliderRow / choiceRow) بالقسم المناسب هنا،
+ * وإذا يؤثر على الرسم اقرأه من KeyboardView.applyTheme() أو build().
+ */
+class SettingsPage(
+    private val act: Activity,
+    private val onChange: (emoji: Boolean) -> Unit,
+    private val onRebuild: () -> Unit,
+    private val onPickBg: () -> Unit,
+    private val page: Int,
+    private val onOpen: (Int) -> Unit
+) : LinearLayout(act) {
+
+    private val c = Colors(act)
+    private val ui = ListUi(act, c, false)
+    private val toolbarCard = ui.card()
+    private val pct: (Int) -> String = { "$it%" }
+
+    companion object {
+        const val MAIN = 0
+        const val LOOK = 1
+        const val SIZE = 2
+        const val TYPING = 3
+        const val LANGS = 4
+        const val SOUND = 5
+        const val TOOLBAR = 6
+        const val GENERAL = 7
+        const val LANG_LIST = 8
+
+        val titles = listOf(
+            "الإعدادات", "🎨 المظهر", "📐 القياسات والتخطيط", "⌨️ الكتابة", "🌐 اللغات",
+            "🔊 الصوت والاهتزاز", "🧰 شريط الأدوات", "⚙️ عام", "✍️ لغات الكتابة"
+        )
+    }
+
+    init {
+        orientation = VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL   // العنوان يمين والمفتاح يسار
+
+        when (page) {
+            MAIN -> {
+                searchBox()
+                category(LOOK, "الثيمات والألوان والخط")
+                category(SIZE, "الارتفاع والعرض والمسافة والاستدارة وأحجام الحروف")
+                category(TYPING, "الضغط المطوّل والاقتراحات والاختصارات")
+                category(LANGS, "لغات الكتابة وطريقة التبديل")
+                category(SOUND, "صوت الضغط والاهتزاز")
+                category(TOOLBAR, "إظهار الأزرار وترتيبها")
+                category(GENERAL, "التحديث وإعادة الضبط")
+            }
+            LOOK -> { section("الثيم والألوان") { appearance(it) }; section("الأزرار والحروف") { buttons(it) } }
+            SIZE -> { section("القياسات") { dimensions(it) }; section("التخطيط") { layoutOptions(it) } }
+            TYPING -> section("الكتابة") { typing(it) }
+            LANGS -> section("اللغات") { languages(it) }
+            SOUND -> section("الاهتزاز والصوت") { feedback(it) }
+            TOOLBAR -> {
+                section("شريط الأدوات") {
+                    switchRow(it, "إظهار شريط الأدوات", "الصف العلوي فوق الحروف", Prefs.toolbarShow(act)) { v -> Prefs.setToolbarShow(act, v) }
+                }
+                addView(toolbarCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+                fillToolbar()
+            }
+            GENERAL -> section("إعادة الضبط") { reset(it) }
+            LANG_LIST -> section("فعّل اللغات اللي تكتب بيها") { languageList(it) }
+        }
+    }
+
+    /** بحث داخل الإعدادات: اكتب اسم الإعداد ويطلع لك القسم مالته */
+    private fun searchBox() {
+        val index = listOf(
+            "الثيم والألوان" to LOOK, "لون التفعيل" to LOOK, "لون الإطفاء" to LOOK,
+            "لون تمييز الإعدادات" to LOOK, "لون الزر المضغوط" to LOOK, "لون Shift" to LOOK,
+            "صورة الخلفية" to LOOK, "شفافية الأزرار" to LOOK, "شفافية خلفية الكيبورد" to LOOK,
+            "نوع الخط" to LOOK, "الحرف البديل الصغير" to LOOK, "لون حدود الأزرار" to LOOK, "ظل الأزرار" to LOOK,
+            "استدارة الأزرار" to SIZE, "المسافة بين الأزرار" to SIZE, "سمك حدود الأزرار" to SIZE,
+            "حجم الحروف" to SIZE, "حجم الحروف البديلة" to SIZE, "حجم الإيموجي" to SIZE,
+            "ارتفاع الكيبورد" to SIZE, "ارتفاع الكيبورد أفقي" to SIZE, "عرض الكيبورد" to SIZE,
+            "عرض الأزرار" to SIZE, "محاذاة الكيبورد" to SIZE, "صف الأرقام" to SIZE, "مفتاح الإيموجي" to SIZE,
+            "الضغط المطوّل" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING,
+            "اقتراح الكلمات" to TYPING, "الحافظة" to TYPING, "بقاء الكيبورد مفتوحاً بعد الإرسال" to TYPING,
+            "سرعة تكرار الحذف" to TYPING, "مدة الاحتفاظ بالحافظة" to TYPING, "حفظ صور الحافظة" to TYPING,
+            "الكتابة بالتمرير" to TYPING, "التصحيح التلقائي" to TYPING, "الكتابة الصوتية" to TYPING,
+            "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
+            "لغات الكتابة" to LANGS, "تبديل اللغة" to LANGS, "الأرقام العربية" to LANGS,
+            "الاهتزاز" to SOUND, "صوت الضغط" to SOUND,
+            "شريط الأدوات" to TOOLBAR, "ترتيب الأزرار" to TOOLBAR,
+            "إعادة ضبط" to GENERAL, "التحديث" to GENERAL
+        )
+        val card = ui.card()
+        val results = LinearLayout(act).apply { orientation = VERTICAL }
+        val input = android.widget.EditText(act).apply {
+            hint = "🔍 ابحث بالإعدادات…"
+            textSize = 15f
+            setTextColor(c.ui); setHintTextColor(c.sub)
+            background = null
+            setPadding(act.dp(16), act.dp(14), act.dp(16), act.dp(14))
+        }
+        fun norm(t: String) = t.replace("ة", "ه").replace("إ", "ا").replace("أ", "ا").trim()
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c2: Int) {
+                results.removeAllViews()
+                val q = norm(s?.toString() ?: "")
+                if (q.isEmpty()) return
+                for ((name, target) in index.filter { norm(it.first).contains(q) }) {
+                    results.addView(ui.row(name, titles[target], ui.chevron()) { onOpen(target) }.view)
+                }
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        card.addView(input)
+        card.addView(results)
+        addView(card, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+    }
+
+    /** مستطيل مستقل لكل قسم بالصفحة الرئيسية */
+    private fun category(target: Int, sub: String) {
+        val card = ui.card()
+        ui.add(card, ui.row(titles[target], sub, ui.chevron()) { onOpen(target) }.view)
+        addView(card, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
+    }
+
+    // ------------------------------------------------------------ مساعدات
+
+    private fun section(title: String, fill: (LinearLayout) -> Unit) {
+        addView(ui.header(title))
+        val card = ui.card()
+        fill(card)
+        addView(card, LayoutParams(MATCH, WRAP))
+    }
+
+    private fun dialogTheme() =
+        if (c.night) android.R.style.Theme_DeviceDefault_Dialog_Alert
+        else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+
+    private fun switchRow(card: LinearLayout, title: String, sub: String?, init: Boolean, rebuild: Boolean = false, set: (Boolean) -> Unit) {
+        val sw = ui.switch(init) { set(it); if (rebuild) onRebuild() else onChange(false) }
+        ui.add(card, ui.row(title, sub, sw) { sw.toggle() }.view)
+    }
+
+    /** صف اختيار من قائمة: يفتح نافذة، والخيار الحالي يظهر تحت العنوان */
+    private fun choiceRow(
+        card: LinearLayout, title: String, labels: List<String>,
+        get: () -> Int, set: (Int) -> Unit, rebuild: Boolean = false
+    ) {
+        lateinit var r: RowViews
+        r = ui.row(title, labels[get().coerceIn(0, labels.size - 1)], ui.chevron()) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+                .setSingleChoiceItems(labels.toTypedArray(), get()) { d, i ->
+                    d.dismiss()
+                    set(i)
+                    if (rebuild) onRebuild() else { r.sub.text = labels[i]; onChange(false) }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+        ui.add(card, r.view)
+    }
+
+    /** شريط قيمة بين lo و hi. emoji=true: المعاينة تعرض الإيموجي أثناء السحب */
+    private fun sliderRow(
+        card: LinearLayout, title: String, lo: Int, hi: Int, cur: Int,
+        fmt: (Int) -> String, emoji: Boolean = false, set: (Int) -> Unit
+    ) {
+        val box = LinearLayout(act).apply {
+            orientation = VERTICAL
+            setPadding(act.dp(16), act.dp(12), act.dp(16), act.dp(6))
+        }
+        val top = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+        val t = TextView(act).apply {
+            text = title; textSize = 16f; setTextColor(c.ui)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val v = TextView(act).apply { text = fmt(cur.coerceIn(lo, hi)); textSize = 13f; setTextColor(c.accent) }
+        top.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(v, LinearLayout.LayoutParams(WRAP, WRAP))
+        val sb = SeekBar(act).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR   // الأصغر يسار دايماً
+            setMax(hi - lo)
+            progress = cur.coerceIn(lo, hi) - lo
+            progressTintList = ColorStateList.valueOf(c.settingsAccent)
+            thumbTintList = ColorStateList.valueOf(c.settingsAccent)
+        }
+        sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
+                val x = lo + p
+                v.text = fmt(x)
+                set(x)
+                onChange(emoji)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) { onChange(emoji) }
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        box.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
+        box.addView(sb, LinearLayout.LayoutParams(MATCH, WRAP))
+        ui.add(card, box)
+    }
+
+    // ------------------------------------------------------------ المظهر
+
+    private fun appearance(card: LinearLayout) {
+        choiceRow(card, "وضع الثيم", listOf("حسب النظام", "فاتح", "داكن"),
+            { Prefs.themeMode(act) }, { Prefs.setThemeMode(act, it) }, rebuild = true)
+
+        ui.add(card, themePicker())
+
+        if (Prefs.themePreset(act) < 0) {
+            colorRow(card, "لون الخلفية", "bg", Prefs.customBg(act))
+            colorRow(card, "لون الأزرار", "key", Prefs.customKey(act))
+            colorRow(card, "لون الحروف", "text", Prefs.customText(act))
+            colorRow(card, "لون التمييز", "accent", Prefs.customAccent(act))
+        }
+
+        val sug = Prefs.sugColor(act)
+        ui.add(card, ui.row("لون الاقتراحات", if (sug == 0) "الأساسي" else hex(sug), ui.chevron()) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle("لون الاقتراحات")
+                .setItems(arrayOf("الأساسي (مثل أزرار الشريط)", "اختيار لون")) { _, i ->
+                    if (i == 0) { Prefs.setSugColor(act, 0); onRebuild() }
+                    else colorDialog("لون الاقتراحات", if (sug == 0) c.special else sug) { col ->
+                        Prefs.setSugColor(act, col); onRebuild()
+                    }
+                }
+                .show()
+        }.view)
+
+        lateinit var bgRow: RowViews
+        bgRow = ui.row("صورة الخلفية", if (BgImage.has(act)) "مفعّلة" else "بدون صورة", ui.chevron()) {
+            if (!BgImage.has(act)) onPickBg()
+            else AlertDialog.Builder(act, dialogTheme()).setTitle("صورة الخلفية")
+                .setItems(arrayOf("اختيار صورة أخرى", "إزالة الصورة")) { _, i ->
+                    if (i == 0) onPickBg() else { BgImage.delete(act); onRebuild() }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+        ui.add(card, bgRow.view)
+
+        genericColorRow(card, "لون التفعيل (السويتشات)", Prefs.switchOnColor(act), c.settingsAccent) { Prefs.setSwitchOnColor(act, it) }
+        genericColorRow(card, "لون الإطفاء (السويتشات)", Prefs.switchOffColor(act), 0xFF9E9EA3.toInt()) { Prefs.setSwitchOffColor(act, it) }
+        genericColorRow(card, "لون تمييز الإعدادات", Prefs.settingsAccent(act), c.accent) { Prefs.setSettingsAccent(act, it) }
+        genericColorRow(card, "لون الزر المضغوط", Prefs.pressedColor(act), c.pressed) { Prefs.setPressedColor(act, it) }
+        genericColorRow(card, "لون Shift المفعّل", Prefs.shiftColor(act), c.pressed) { Prefs.setShiftColor(act, it) }
+        sliderRow(card, "شفافية الأزرار", 30, 100, Prefs.keyAlpha(act), pct) { Prefs.setKeyAlpha(act, it) }
+        sliderRow(card, "شفافية خلفية الكيبورد", 30, 100, Prefs.bgAlpha(act), pct) { Prefs.setBgAlpha(act, it) }
+    }
+
+    /** صف الثيمات الجاهزة + «مخصص» */
+    private fun themePicker(): View {
+        val row = LinearLayout(act).apply {
+            setPadding(act.dp(12), act.dp(12), act.dp(12), act.dp(12))
+        }
+        val cur = Prefs.themePreset(act)
+        for (i in -1 until Themes.presets.size) {
+            val pal = if (i < 0) Themes.custom(act)
+            else Themes.presets[i].let { if (c.night) it.dark else it.light }
+            val name = if (i < 0) "مخصص" else Themes.presets[i].name
+            val item = LinearLayout(act).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(act.dp(4), 0, act.dp(4), 0)
+                setOnClickListener { Prefs.setThemePreset(act, i); onRebuild() }
+            }
+            item.addView(ThemeChip(pal, i == cur), LinearLayout.LayoutParams(act.dp(76), act.dp(54)))
+            item.addView(TextView(act).apply {
+                text = name; textSize = 11f; gravity = Gravity.CENTER
+                setTextColor(if (i == cur) c.accent else c.sub)
+                setPadding(0, act.dp(4), 0, 0)
+            })
+            row.addView(item, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+        return HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    /** معاينة صغيرة لثيم: خلفية + أزرار + لون التمييز */
+    private inner class ThemeChip(private val pal: Palette, private val selected: Boolean) : View(act) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val r = RectF()
+
+        override fun onDraw(cv: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val rad = act.dp(12).toFloat()
+            p.style = Paint.Style.FILL
+            p.color = pal.bg
+            r.set(0f, 0f, w, h)
+            cv.drawRoundRect(r, rad, rad, p)
+            val m = w * 0.1f; val g = w * 0.05f
+            val kw = (w - 2 * m - 2 * g) / 3f
+            val kh = h * 0.2f
+            var y = h * 0.14f
+            p.color = pal.key
+            for (row in 0..1) {
+                for (i in 0..2) {
+                    val l = m + i * (kw + g)
+                    r.set(l, y, l + kw, y + kh)
+                    cv.drawRoundRect(r, kh * 0.3f, kh * 0.3f, p)
+                }
+                y += kh + g
+            }
+            p.color = pal.special
+            r.set(m, y, m + kw * 2 + g, y + kh)
+            cv.drawRoundRect(r, kh * 0.3f, kh * 0.3f, p)
+            p.color = pal.accent
+            val l = m + (kw + g) * 2
+            r.set(l, y, l + kw, y + kh)
+            cv.drawRoundRect(r, kh * 0.3f, kh * 0.3f, p)
+            if (selected) {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = act.dp(3).toFloat()
+                p.color = c.accent
+                val s = p.strokeWidth / 2
+                r.set(s, s, w - s, h - s)
+                cv.drawRoundRect(r, rad, rad, p)
+            }
+        }
+    }
+
+    private fun hex(col: Int) = "#%06X".format(col and 0xFFFFFF)
+
+    private fun colorRow(card: LinearLayout, title: String, which: String, cur: Int) {
+        val dot = View(act).apply {
+            background = GradientDrawable().apply {
+                setColor(cur); cornerRadius = act.dp(8).toFloat(); setStroke(act.dp(1), c.divider)
+            }
+        }
+        val holder = FrameLayout(act).apply { addView(dot, FrameLayout.LayoutParams(act.dp(36), act.dp(36))) }
+        ui.add(card, ui.row(title, hex(cur), holder) {
+            colorDialog(title, cur) { col -> Prefs.setCustom(act, which, col); onRebuild() }
+        }.view)
+    }
+
+    /** صف لون عام: افتراضي أو اختيار لون (لألوان التفعيل/المضغوط/الحدود…) */
+    private fun genericColorRow(card: LinearLayout, title: String, cur: Int, defaultCol: Int, set: (Int) -> Unit) {
+        val dot = View(act).apply {
+            background = GradientDrawable().apply {
+                setColor(if (cur == 0) defaultCol else cur)
+                cornerRadius = act.dp(8).toFloat(); setStroke(act.dp(1), c.divider)
+            }
+        }
+        val holder = FrameLayout(act).apply { addView(dot, FrameLayout.LayoutParams(act.dp(36), act.dp(36))) }
+        ui.add(card, ui.row(title, if (cur == 0) "الافتراضي" else hex(cur), holder) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+                .setItems(arrayOf("الافتراضي", "اختيار لون")) { _, i ->
+                    if (i == 0) { set(0); onRebuild() }
+                    else colorDialog(title, if (cur == 0) defaultCol else cur) { col -> set(col); onRebuild() }
+                }
+                .show()
+        }.view)
+    }
+
+    /** منتقي ألوان بسيط: ثلاثة أشرطة R G B مع معاينة */
+    private fun colorDialog(title: String, cur: Int, done: (Int) -> Unit) {
+        val rgb = intArrayOf((cur shr 16) and 0xFF, (cur shr 8) and 0xFF, cur and 0xFF)
+        fun value() = 0xFF000000.toInt() or (rgb[0] shl 16) or (rgb[1] shl 8) or rgb[2]
+        val box = LinearLayout(act).apply {
+            orientation = VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(act.dp(20), act.dp(12), act.dp(20), 0)
+        }
+        val prev = View(act).apply { setBackgroundColor(value()) }
+        val code = TextView(act).apply {
+            text = hex(value()); textSize = 14f; gravity = Gravity.CENTER
+            setPadding(0, act.dp(6), 0, act.dp(4))
+        }
+        box.addView(prev, LinearLayout.LayoutParams(MATCH, act.dp(48)))
+        box.addView(code, LinearLayout.LayoutParams(MATCH, WRAP))
+        val names = listOf("R", "G", "B")
+        for (i in 0..2) {
+            val line = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(TextView(act).apply { text = names[i]; textSize = 14f }, LinearLayout.LayoutParams(act.dp(20), WRAP))
+            val sb = SeekBar(act).apply { setMax(255); progress = rgb[i] }
+            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
+                    rgb[i] = p
+                    prev.setBackgroundColor(value())
+                    code.text = hex(value())
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            line.addView(sb, LinearLayout.LayoutParams(0, WRAP, 1f))
+            box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        AlertDialog.Builder(act, dialogTheme()).setTitle(title).setView(box)
+            .setPositiveButton("حفظ") { _, _ -> done(value()) }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------ الأزرار والحروف
+
+    private fun buttons(card: LinearLayout) {
+        choiceRow(card, "نوع الخط", Fonts.names, { Prefs.fontStyle(act) }, { Prefs.setFontStyle(act, it) })
+        switchRow(card, "الحرف البديل الصغير", "يظهر فوق الزر (أ إ ة گ چ …)", Prefs.hints(act)) { Prefs.setHints(act, it) }
+        genericColorRow(card, "لون الحرف البديل", Prefs.hintColor(act), c.text) { Prefs.setHintColor(act, it) }
+        genericColorRow(card, "لون حدود الأزرار", Prefs.keyBorderColor(act), c.text) { Prefs.setKeyBorderColor(act, it) }
+        switchRow(card, "ظل الأزرار", "ظل خفيف تحت كل زر", Prefs.keyShadow(act)) { Prefs.setKeyShadow(act, it) }
+    }
+
+    // ------------------------------------------------------------ الأبعاد
+
+    private fun dimensions(card: LinearLayout) {
+        for (d in Dimens.all)
+            sliderRow(card, d.title, d.lo, d.hi, d.get(act), d::label, emoji = d.emoji) { d.set(act, it) }
+        ui.add(card, ui.row("رجّع القياسات للافتراضي", "الألوان والثيم ما تتغير", null, c.accent) {
+            Dimens.reset(act); onChange(false); onRebuild()
+        }.view)
+    }
+
+    private fun layoutOptions(card: LinearLayout) {
+        choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
+            { Prefs.align(act) }, { Prefs.setAlign(act, it) })
+        switchRow(card, "صف الأرقام", "يظهر فوق الحروف", Prefs.numRow(act)) { Prefs.setNumRow(act, it) }
+        choiceRow(card, "شكل الأرقام", listOf("إنكليزية 123", "عربية ١٢٣"),
+            { if (Prefs.arabicDigits(act)) 1 else 0 }, { Prefs.setArabicDigits(act, it == 1) })
+        switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
+    }
+
+    // ------------------------------------------------------------ الكتابة
+
+    private fun typing(card: LinearLayout) {
+        switchRow(card, "الضغط المطوّل على الحرف", "يفتح الحروف البديلة والتشكيل", Prefs.longPress(act), rebuild = true) { Prefs.setLongPress(act, it) }
+        if (Prefs.longPress(act)) sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }) { Prefs.setLongPressDelay(act, it) }
+        switchRow(card, "حرف كبير تلقائياً", "بأول الحقل (للإنجليزي)", Prefs.autoCap(act)) { Prefs.setAutoCap(act, it) }
+        switchRow(card, "نقطة بمسافتين", "مسافتين ورا حرف = نقطة ومسافة", Prefs.doubleSpace(act)) { Prefs.setDoubleSpace(act, it) }
+        switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
+            Prefs.sp(act).edit().putBoolean("suggest", it).apply()
+        }
+        switchRow(card, "بقاء الحافظة مفتوحة بعد اللصق", "حتى تلصق أكثر من شي بدون ما ترجع تفتحها", Prefs.clipStayOpen(act)) {
+            Prefs.setClipStayOpen(act, it)
+        }
+        switchRow(card, "بقاء الكيبورد مفتوحاً بعد الإرسال", "إذا التطبيق سكّر الكيبورد بعد الإرسال، يرجع يفتح مثل ما كان (حافظة أو حروف)", Prefs.keepOpenAfterSend(act)) {
+            Prefs.setKeepOpenAfterSend(act, it)
+        }
+        sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }) { Prefs.setDeleteRepeatMs(act, it) }
+        choiceRow(card, "مدة الاحتفاظ بالحافظة", listOf("دائماً", "يوم واحد", "أسبوع", "شهر"),
+            { Prefs.clipRetention(act) }, { Prefs.setClipRetention(act, it) })
+        switchRow(card, "حفظ صور الحافظة", "إذا طفيته ما تنحفظ الصور المنسوخة", Prefs.clipSaveImages(act)) {
+            Prefs.setClipSaveImages(act, it)
+        }
+        switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
+            Prefs.setSwipeTyping(act, it)
+        }
+        switchRow(card, "التصحيح التلقائي", "يصحح الكلمة عند المسافة، ويظهر زر تراجع", Prefs.autocorrect(act)) {
+            Prefs.setAutocorrect(act, it)
+        }
+        choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
+            { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) })
+        ui.add(card, ui.row("القاموس الشخصي", "الكلمات اللي تعلمها الكيبورد منك — عدّلها أو احذفها", ui.chevron()) {
+            val input = android.widget.EditText(act).apply {
+                setText(Words.personalWords(act).joinToString("\n")); minLines = 6; gravity = Gravity.TOP
+                hint = "كلمة بكل سطر"
+            }
+            AlertDialog.Builder(act, dialogTheme())
+                .setTitle("كلمة بكل سطر")
+                .setView(input)
+                .setPositiveButton("حفظ") { _, _ ->
+                    Words.setPersonal(act, input.text.toString().lines())
+                    Toast.makeText(act, "انحفظ القاموس ✓", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
+        ui.add(card, ui.row("الحروف البديلة", "غيّر ترتيبها أو انقلها لحرف ثاني", ui.chevron()) { pickAltLang() }.view)
+        ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل", ui.chevron()) {
+            val input = android.widget.EditText(act).apply {
+                setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
+            }
+            AlertDialog.Builder(act, dialogTheme())
+                .setTitle("سطر لكل اختصار: اختصار=النص")
+                .setView(input)
+                .setPositiveButton("حفظ") { _, _ ->
+                    Prefs.sp(act).edit().putString("shortcuts", input.text.toString()).apply()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
+    }
+
+    // ------------------------------------------------------------ الحروف البديلة
+
+    private fun pickAltLang() {
+        AlertDialog.Builder(act, dialogTheme()).setTitle("اللغة")
+            .setItems(Layouts.all.map { it.name }.toTypedArray()) { _, i -> pickAltKey(Layouts.all[i]) }
+            .show()
+    }
+
+    /** كيبورد مصغر: تدوس الحرف فتظهر بدائله فوگه. كل تغيير ينحفظ فوراً */
+    private fun pickAltKey(lang: Layouts.Lang) {
+        var key = lang.rows[0][0]
+        val box = LinearLayout(act).apply {
+            orientation = VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(act.dp(4), act.dp(8), act.dp(4), 0)
+        }
+        fun cell(t: String, on: Boolean, size: Float, tap: () -> Unit) = TextView(act).apply {
+            text = t; textSize = size; gravity = Gravity.CENTER
+            setTextColor(if (on) 0xFFFFFFFF.toInt() else c.ui)
+            background = GradientDrawable().apply {
+                setColor(if (on) c.accent else c.card); cornerRadius = act.dp(6).toFloat()
+                setStroke(act.dp(1), c.divider)
+            }
+            setOnClickListener { tap() }
+        }
+        // الكيبورد الحقيقي نفسه (الثيم والحجم والخط)، بس الضغطة تختار الحرف
+        val preview = KeyboardView(act, object : KeyboardView.Listener {
+            override fun onText(s: String) {}
+            override fun onDelete() {}
+            override fun onEnter() {}
+            override fun onGif() {}
+            override fun onSettings() {}
+            override fun onClipboard() {}
+            override fun onPasteSuggestion(item: ClipItem) {}
+            override fun onSuggestionClosed() {}
+            override fun onPickWord(w: String) {}
+            override fun onCursor(dir: Int) {}
+            override fun onSearchQuery(q: String) {}
+            override fun onSearchSubmit(kind: Int, q: String) {}
+            override fun onSearchClosed(kind: Int) {}
+        })
+        preview.showLang(lang)
+        val keys = lang.rows.flatten() + "."
+        // رموز صفحتي ?123
+        val symbols = "@#$%&-+()/*\"':;!?؟،؛~_=<>[]{}|`•√π÷×¶∆^°\\€£¥©®™℅¢¤±µ¿¡★"
+
+        /** ينقل الحرف للزر المختار ويصير الأول، ويحذفه من أي زر ثاني */
+        fun move(ch: Char) {
+            for (k in keys) {
+                val old = Prefs.alts(act, lang, k)
+                if (k != key && ch in old) Prefs.setAlts(act, lang, k, old.filter { it != ch })
+            }
+            Prefs.setAlts(act, lang, key, ch + Prefs.alts(act, lang, key).filter { it != ch })
+            onChange(false)
+        }
+
+        fun draw() {
+            box.removeAllViews()
+            preview.picked = key
+            val list = Prefs.alts(act, lang, key)
+
+            fun title(t: String) = box.addView(TextView(act).apply {
+                text = t; textSize = 13f; gravity = Gravity.CENTER; setTextColor(c.sub)
+                setPadding(0, act.dp(6), 0, act.dp(4))
+            })
+            /** صفوف من 7 خانات */
+            fun grid(items: List<View>) {
+                for (part in items.chunked(7)) {
+                    val line = LinearLayout(act).apply { weightSum = 7f }
+                    for (v in part) line.addView(v, LinearLayout.LayoutParams(0, act.dp(48), 1f))
+                    box.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+                }
+            }
+
+            title("بدائل «$key»: دوس حتى يصير الأول، واضغط مطوّل حتى تحذفه")
+            if (list.isEmpty()) title("ماكو بدائل، اختار من تحت")
+            grid(list.mapIndexed { i, ch ->
+                cell(shown(ch), i == 0, 20f) { move(ch); draw() }.apply {
+                    setOnLongClickListener {
+                        Prefs.setAlts(act, lang, key, list.filter { it != ch }); onChange(false); draw(); true
+                    }
+                }
+            })
+
+            title("كل الأحرف والرموز: دوس حتى تنقله إلى «$key»")
+            val owner = HashMap<Char, String>()
+            for (k in keys) for (ch in Prefs.alts(act, lang, k)) owner[ch] = k
+            val all = (lang.alts.values.joinToString("") + owner.keys.joinToString("") + symbols)
+                .toList().distinct().filter { it !in list }
+            grid(all.map { ch ->
+                val from = owner[ch]
+                // السطر الصغير يبين الحرف اللي ماخذه هسه
+                cell(if (from == null) shown(ch) else shown(ch) + "\n" + from, false,
+                    if (from == null) 20f else 14f) { move(ch); draw() }
+            })
+
+            val add = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+            val input = android.widget.EditText(act).apply { hint = "حرف غير موجود بالقائمة"; setSingleLine() }
+            add.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f))
+            add.addView(cell("＋ إضافة", false, 14f) {
+                input.text.toString().filter { !it.isWhitespace() }.reversed().forEach { move(it) }
+                draw()
+            }, LinearLayout.LayoutParams(act.dp(90), act.dp(40)))
+            box.addView(add)
+
+            box.addView(cell("↺ رجّع كل الحروف للافتراضي", false, 14f) {
+                keys.forEach { Prefs.resetAlts(act, lang, it) }; onChange(false); draw()
+            }, LinearLayout.LayoutParams(MATCH, act.dp(40)).apply { topMargin = act.dp(8) })
+        }
+        preview.onPick = { key = it; draw() }
+        draw()
+        val all = LinearLayout(act).apply {
+            orientation = VERTICAL
+            addView(android.widget.ScrollView(act).apply { addView(box) }, LinearLayout.LayoutParams(MATCH, WRAP, 1f))
+            addView(preview, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val dialog = AlertDialog.Builder(act, dialogTheme()).setTitle("الحروف البديلة")
+            .setView(all)
+            .setPositiveButton("تم", null)
+            .show()
+        // بعرض الشاشة كله حتى يطلع الكيبورد بحجمه الحقيقي
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.page))
+        dialog.window?.setLayout(MATCH, WRAP)
+    }
+
+    /** التشكيل يُعرض فوق تطويل حتى يبين */
+    private fun shown(ch: Char) = if (ch.code in 0x064B..0x065F) "\u0640$ch" else ch.toString()
+
+    // ------------------------------------------------------------ الاهتزاز والصوت
+
+    private fun feedback(card: LinearLayout) {
+        switchRow(card, "الاهتزاز عند الضغط", null, Prefs.vibrate(act), rebuild = true) {
+            Prefs.setVibrate(act, it)
+            if (it) Feedback.buzz(act, Prefs.vibStrength(act))
+        }
+        if (Prefs.vibrate(act)) choiceRow(card, "قوة الاهتزاز", listOf("خفيف", "متوسط", "قوي"),
+            { Prefs.vibStrength(act) - 1 }, { Prefs.setVibStrength(act, it + 1); Feedback.buzz(act, it + 1) })
+        switchRow(card, "صوت الضغط", "يشتغل إذا «أصوات اللمس» مفعّلة بإعدادات الجهاز", Prefs.sound(act), rebuild = true) {
+            Prefs.setSound(act, it)
+            if (it) Feedback.click(act, 0)
+        }
+        if (Prefs.sound(act)) sliderRow(card, "مستوى الصوت", 10, 100, Prefs.soundVol(act), pct) { Prefs.setSoundVol(act, it) }
+    }
+
+    // ------------------------------------------------------------ اللغات
+
+    private fun languages(card: LinearLayout) {
+        val on = Prefs.enabledLangs(act).joinToString("، ") { Layouts.all[it].name }
+        ui.add(card, ui.row("لغات الكتابة", on, ui.chevron()) { onOpen(LANG_LIST) }.view)
+        val startLabels = listOf("آخر لغة استخدمتها") + Layouts.all.map { it.name }
+        choiceRow(card, "اللغة عند فتح الكيبورد", startLabels,
+            { Prefs.startLang(act) + 1 }, { Prefs.setStartLang(act, it - 1) })
+        choiceRow(card, "طريقة تبديل اللغة", listOf("سحب المسافة + زر 🌐", "سحب المسافة فقط", "زر 🌐 فقط"),
+            { Prefs.langMode(act) }, { Prefs.setLangMode(act, it) })
+    }
+
+    private fun languageList(card: LinearLayout) {
+        Layouts.all.forEachIndexed { i, lang ->
+            lateinit var sw: android.widget.Switch
+            sw = ui.switch(Prefs.isLangEnabled(act, i)) { on ->
+                if (!Prefs.setLangEnabled(act, i, on)) {
+                    sw.isChecked = true
+                    Toast.makeText(act, "لازم تبقى لغة وحدة مفعّلة على الأقل", Toast.LENGTH_SHORT).show()
+                } else onChange(false)
+            }
+            ui.add(card, ui.row(lang.name, "مدمجة، ما تحتاج تنزيل", sw) { sw.toggle() }.view)
+        }
+    }
+
+    // ------------------------------------------------------------ شريط الأدوات
+
+    private fun fillToolbar() {
+        toolbarCard.removeAllViews()
+        ToolbarItems.order(act).forEachIndexed { idx, item ->
+            val tools = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+            fun arrow(t: String, dir: Int) = TextView(act).apply {
+                text = t; textSize = 18f; gravity = Gravity.CENTER; setTextColor(c.accent)
+                setPadding(act.dp(10), act.dp(6), act.dp(10), act.dp(6))
+                setOnClickListener { ToolbarItems.move(act, item.id, dir); fillToolbar(); onChange(false) }
+            }
+            tools.addView(arrow("▲", -1))
+            tools.addView(arrow("▼", 1))
+            tools.addView(ui.switch(ToolbarItems.isOn(act, item.id)) { ToolbarItems.setOn(act, item.id, it); onChange(false) })
+            val title = "${item.label}  ${item.name}".let { if (item.label == item.name) item.name else it }
+            ui.add(toolbarCard, ui.row(title, "المكان ${idx + 1} من اليسار", tools).view)
+        }
+    }
+
+    // ------------------------------------------------------------ إعادة الضبط
+
+    private fun reset(card: LinearLayout) {
+        ui.add(card, ui.row("إعادة ضبط كل الإعدادات", "يرجّع المظهر والأبعاد والخيارات للافتراضي", null, c.accent) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle("إعادة الضبط؟")
+                .setMessage("راح ترجع كل الإعدادات للافتراضي وتنمسح صورة الخلفية. الحافظة والـ GIF المفضلة ما تتأثر.")
+                .setPositiveButton("إعادة ضبط") { _, _ -> Prefs.resetAll(act); onRebuild() }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
+    }
+}
