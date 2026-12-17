@@ -44,6 +44,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var restorePending = false
     private var panelBeforeHideAt = 0L
     private var reopenedAt = 0L
+    private var inputFinishedAt = 0L   // وقت انتهاء الإدخال فعلياً (خروج من التطبيق)
+    private var editorPkgBeforeHide: String? = null
     private var glideWord = ""         // آخر كلمة انكتبت بالتمرير
     private var glideAlts: List<String> = emptyList()
     private val ui = Handler(Looper.getMainLooper())
@@ -118,7 +120,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         // فيسبوك يعيد تشغيل الإدخال بعد الإرسال أكثر من مرة، فما نستهلك
         // طلب الاسترجاع من أول مرة: يبقى صالحاً 4 ثوانٍ حتى تستقر اللوحة
         val nowMs = System.currentTimeMillis()
-        val restore = Prefs.keepOpenAfterSend(this) && restorePending && nowMs - panelBeforeHideAt < 4000
+        val restore = Prefs.keepOpenAfterSend(this) && restorePending && nowMs - panelBeforeHideAt < 4000 &&
+            (info?.inputType ?: 0) != 0 &&
+            info?.packageName?.contains("launcher", ignoreCase = true) != true
         if (!restore) { restorePending = false; panelBeforeHide = null }
         val restorePanel = panelBeforeHide
         if (::clip.isInitialized && restorePanel !== clip) clip.reset()
@@ -292,9 +296,16 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val now = System.currentTimeMillis()
         if (now - reopenedAt < 2500) { restorePending = false; panelBeforeHide = null; return }   // أنت سكّرته بنفسك
         restorePending = true
+        editorPkgBeforeHide = currentInputEditorInfo?.packageName
         panelBeforeHide = currentPanel
         panelBeforeHideAt = now
         ui.postDelayed({
+            // إذا الإدخال انتهى فعلياً (طلعت من التطبيق للرئيسية مثلاً) ما نعيد الفتح
+            val ei = currentInputEditorInfo
+            val leftApp = ei == null || ei.inputType == 0 ||
+                ei.packageName?.contains("launcher", ignoreCase = true) == true ||
+                (inputFinishedAt >= panelBeforeHideAt - 500 && ei.packageName != editorPkgBeforeHide)
+            if (leftApp) { restorePending = false; panelBeforeHide = null }
             if (Prefs.keepOpenAfterSend(this) && restorePending) {
                 reopenedAt = System.currentTimeMillis()
                 if (Build.VERSION.SDK_INT >= 28) {
@@ -310,6 +321,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        if (finishingInput) inputFinishedAt = System.currentTimeMillis()
         stopVoice()
         Words.save(this)
         super.onFinishInputView(finishingInput)
