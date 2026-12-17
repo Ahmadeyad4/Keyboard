@@ -231,7 +231,7 @@ class SettingsActivity : Activity() {
                 setPadding(pad, 0, pad, dp(4))
             }, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        if (page == SettingsPage.LOOK || page == SettingsPage.SIZE) {
+        if (page == SettingsPage.LOOK || page == SettingsPage.SIZE || page == SettingsPage.KEYS) {
             root.addView(modeBar, LinearLayout.LayoutParams(MATCH, WRAP).apply {
                 marginStart = pad; marginEnd = pad; bottomMargin = dp(8)
             })

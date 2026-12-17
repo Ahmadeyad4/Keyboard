@@ -108,8 +108,7 @@ class SettingsBody(
 
     private val c = Colors(ctx)
     private val ui = ListUi(ctx, c, keyboardMode)
-    private val sliders = ArrayList<SeekBar>()
-    private val subs = ArrayList<TextView>()
+    private val sliders = ArrayList<Triple<Dimen, SeekBar, TextView>>()
     private val boxes = ArrayList<Pair<View, TextView>>()
     private val cardOpts = ui.card()
     private val cardSize = ui.card()
@@ -146,11 +145,12 @@ class SettingsBody(
             }.view)
         }
 
-        // ---- بطاقة «الحجم» (اضغط الصف ينفتح شريطه) ----
-        sizeRow("حجم الحروف", Prefs.font(ctx), false) { Prefs.setFont(ctx, it) }
-        sizeRow("حجم الإيموجي", Prefs.emoji(ctx), true) { Prefs.setEmoji(ctx, it) }
-        sizeRow("حجم الكيبورد", Prefs.scale(ctx), false) { Prefs.setScale(ctx, it) }
-        ui.add(cardSize, ui.row("رجوع للافتراضي (100%)", null, null, c.accent) { resetSizes() }.view)
+        // ---- بطاقة «الحجم»: كل القياسات (اضغط الصف ينفتح شريطه) ----
+        for ((title, list) in Dimens.groups) {
+            cardSize.addView(ui.header(title))
+            list.forEach { sizeRow(it) }
+        }
+        ui.add(cardSize, ui.row("رجّع القياسات للافتراضي", null, null, c.accent) { resetSizes() }.view)
 
         if (keyboardMode) {
             val content = LinearLayout(ctx).apply {
@@ -197,14 +197,11 @@ class SettingsBody(
         scroll?.scrollTo(0, 0)
     }
 
-    private fun pct(v: Float) = "${Math.round(v * 100)}%"
-
-    private fun sizeRow(title: String, init: Float, emoji: Boolean, set: (Float) -> Unit) {
+    private fun sizeRow(d: Dimen) {
         val chev = ui.chevron()
         lateinit var box: LinearLayout
-        val r = ui.row(title, pct(init), chev) { toggleBox(box, chev, emoji) }
-        subs.add(r.sub)
-        box = sliderBox(init, emoji) { v -> set(v); r.sub.text = pct(v) }
+        val r = ui.row(d.title, d.label(d.get(context)), chev) { toggleBox(box, chev, d.emoji) }
+        box = sliderBox(d, r.sub)
         boxes.add(box to chev)
         ui.add(cardSize, r.view, box)
     }
@@ -223,9 +220,11 @@ class SettingsBody(
     }
 
     private fun resetSizes() {
-        sliders.forEach { it.progress = 3 }   // 3 = 100%
-        Prefs.setFont(context, 1f); Prefs.setEmoji(context, 1f); Prefs.setScale(context, 1f)
-        subs.forEach { it.text = "100%" }
+        Dimens.reset(context)
+        for ((d, sb, sub) in sliders) {
+            sb.progress = (d.get(context) - d.lo) / d.step
+            sub.text = d.label(d.get(context))
+        }
         notifyChange(false)
     }
 
@@ -235,7 +234,7 @@ class SettingsBody(
         layoutParams = LinearLayout.LayoutParams(context.dp(40), context.dp(34))
     }
 
-    private fun sliderBox(init: Float, emoji: Boolean, set: (Float) -> Unit): LinearLayout {
+    private fun sliderBox(d: Dimen, sub: TextView): LinearLayout {
         val box = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR   // − يسار و + يمين دايماً
@@ -243,17 +242,19 @@ class SettingsBody(
             visibility = View.GONE
         }
         val sb = SeekBar(context).apply {
-            max = 8
-            progress = Math.round((init - 0.7f) * 10).coerceIn(0, 8)
+            max = (d.hi - d.lo) / d.step
+            progress = (d.get(context) - d.lo + d.step / 2) / d.step
         }
-        sliders.add(sb)
+        sliders.add(Triple(d, sb, sub))
         val minus = btn("−"); val plus = btn("+")
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
-                set((70 + 10 * p) / 100f)
-                notifyChange(emoji)
+                val v = d.lo + p * d.step
+                d.set(context, v)
+                sub.text = d.label(v)
+                notifyChange(d.emoji)
             }
-            override fun onStartTrackingTouch(s: SeekBar?) { notifyChange(emoji) }
+            override fun onStartTrackingTouch(s: SeekBar?) { notifyChange(d.emoji) }
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         minus.setOnClickListener { sb.progress = sb.progress - 1 }
