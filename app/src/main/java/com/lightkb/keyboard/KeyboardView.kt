@@ -182,6 +182,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     // إيموجي: سكرول عمودي
     private var scrollY = 0f
+    private var emojiCat = 0   // مجموعة الإيموجي الحالية: التمرير يبقى داخلها وما يعبر للي بعدها
     private var cellW = 1f
     private var cellH = 1f
     private var gridDrag = false
@@ -445,20 +446,24 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (gridOn()) Emoji.layout(cols)
         cellW = w / cols
         cellH = unit * Prefs.emoji(context)
-        scrollY = scrollY.coerceIn(0f, maxScroll())
+        scrollY = scrollY.coerceIn(minScroll(), maxScroll())
     }
+
+    private fun catEndRow(): Int =
+        if (emojiCat + 1 < Emoji.catStart.size) Emoji.catStart[emojiCat + 1]
+        else (gCells().size + Emoji.cols - 1) / Emoji.cols
+
+    private fun minScroll(): Float = if (searching) 0f else Emoji.catStart.getOrElse(emojiCat) { 0 } * cellH
 
     private fun maxScroll(): Float {
-        val totalRows = (gCells().size + Emoji.cols - 1) / Emoji.cols
-        return maxOf(0f, totalRows * cellH - gridRect.height())
+        if (searching) {
+            val totalRows = (gCells().size + Emoji.cols - 1) / Emoji.cols
+            return maxOf(0f, totalRows * cellH - gridRect.height())
+        }
+        return maxOf(minScroll(), catEndRow() * cellH - gridRect.height())
     }
 
-    private fun curCat(): Int {
-        val y = scrollY + cellH * 0.5f
-        var cur = 0
-        for (i in Emoji.catStart.indices) if (Emoji.catStart[i] * cellH <= y) cur = i
-        return cur
-    }
+    private fun curCat(): Int = emojiCat
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val w = MeasureSpec.getSize(wSpec)
@@ -469,7 +474,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
-            scrollY = scroller.currY.toFloat().coerceIn(0f, maxScroll())
+            scrollY = scroller.currY.toFloat().coerceIn(minScroll(), maxScroll())
             postInvalidateOnAnimation()
         }
     }
@@ -685,8 +690,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         textPaint.textSize = minOf(cellW, cellH) * 0.62f
         val fm = textPaint.fontMetrics
-        val first = (scrollY / cellH).toInt()
-        val last = ((scrollY + gridRect.height()) / cellH).toInt()
+        var first = (scrollY / cellH).toInt()
+        var last = ((scrollY + gridRect.height()) / cellH).toInt()
+        if (!searching) {
+            first = maxOf(first, Emoji.catStart.getOrElse(emojiCat) { 0 })
+            last = minOf(last, catEndRow() - 1)
+        }
         for (r in first..last) for (col in 0 until Emoji.cols) {
             val i = r * Emoji.cols + col
             if (i >= cells.size) break
@@ -733,6 +742,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun cellAt(x: Float, y: Float): Int {
         val col = ((gridRect.right - x) / cellW).toInt().coerceIn(0, Emoji.cols - 1)
         val row = ((y - gridRect.top + scrollY) / cellH).toInt()
+        if (!searching && (row < Emoji.catStart.getOrElse(emojiCat) { 0 } || row >= catEndRow())) return -1
         val i = row * Emoji.cols + col
         val cs = gCells()
         return if (i in cs.indices && cs[i] != null) i else -1
@@ -771,7 +781,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                         }
                     }
                     if (moved) {
-                        scrollY = (scrollY + (lastY - e.y)).coerceIn(0f, maxScroll())
+                        scrollY = (scrollY + (lastY - e.y)).coerceIn(minScroll(), maxScroll())
                         lastY = e.y
                     }
                     invalidate()
@@ -791,7 +801,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                         }
                     } else {
                         vt?.computeCurrentVelocity(1000)
-                        scroller.fling(0, scrollY.toInt(), 0, -(vt?.yVelocity ?: 0f).toInt(), 0, 0, 0, maxScroll().toInt())
+                        scroller.fling(0, scrollY.toInt(), 0, -(vt?.yVelocity ?: 0f).toInt(), 0, 0, minScroll().toInt(), maxScroll().toInt())
                         postInvalidateOnAnimation()
                     }
                     endGridDrag()
@@ -936,7 +946,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun jumpTo(cat: Int) {
-        val target = (Emoji.catStart[cat] * cellH).coerceIn(0f, maxScroll())
+        emojiCat = cat
+        val target = Emoji.catStart[cat] * cellH
         scroller.forceFinished(true)
         scroller.startScroll(0, scrollY.toInt(), 0, (target - scrollY).toInt(), 250)
         postInvalidateOnAnimation()
