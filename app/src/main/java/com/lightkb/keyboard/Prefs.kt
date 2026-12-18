@@ -155,6 +155,14 @@ object Prefs {
     fun setClipRetention(c: Context, v: Int) = putI(c, "clip_retention", v, 0, 3)
     fun clipSaveImages(c: Context) = getB(c, "clip_save_images", true)
     fun setClipSaveImages(c: Context, v: Boolean) = putB(c, "clip_save_images", v)
+    /** فقاعة معاينة الحرف فوق الإصبع (تفيد الأصابع الكبيرة) */
+    fun keyPreview(c: Context) = getB(c, "key_preview", true)
+    fun setKeyPreview(c: Context, v: Boolean) = putB(c, "key_preview", v)
+    /** معايرة إزاحة اللمس بالـ dp: إذا لمستك تنزاح دائماً لجهة، عوّضها من هنا */
+    fun touchOffsetX(c: Context) = getI(c, "touch_offset_x", 0, -12, 12)
+    fun setTouchOffsetX(c: Context, v: Int) = putI(c, "touch_offset_x", v, -12, 12)
+    fun touchOffsetY(c: Context) = getI(c, "touch_offset_y", 0, -12, 12)
+    fun setTouchOffsetY(c: Context, v: Int) = putI(c, "touch_offset_y", v, -12, 12)
     /** لغة الكتابة الصوتية: 0 حسب لغة الكيبورد، 1 عربي عراقي، 2 English */
     fun voiceLang(c: Context) = getI(c, "voice_lang", 0, 0, 2)
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)

@@ -109,7 +109,7 @@ class SettingsPage(
             "الثيم" to LOOK, "صورة الخلفية" to LOOK, "نوع الخط" to LOOK, "لون الاقتراحات" to LOOK, "لون الزر المضغوط" to LOOK, "لون Shift" to LOOK, "لون حدود الأزرار" to LOOK, "ظل الأزرار" to LOOK, "شفافية الأزرار" to LOOK, "شفافية خلفية الكيبورد" to LOOK, "لون التفعيل" to LOOK, "لون الإطفاء" to LOOK, "لون تمييز الإعدادات" to LOOK,
             "ارتفاع الكيبورد" to SIZE, "ارتفاع الكيبورد أفقي" to SIZE, "عرض الكيبورد" to SIZE, "محاذاة الكيبورد" to SIZE, "عرض الأزرار" to SIZE, "المسافة بين الأزرار" to SIZE, "استدارة الأزرار" to SIZE, "سمك حدود الأزرار" to SIZE, "حجم الحروف" to SIZE, "حجم الحروف البديلة" to SIZE, "حجم الإيموجي" to SIZE,
             "صف الأرقام" to KEYS, "شكل الأرقام العربية" to KEYS, "مفتاح الإيموجي" to KEYS, "الحرف البديل الصغير" to KEYS, "لون الحرف البديل" to KEYS, "الحروف البديلة" to KEYS, "الضغط المطوّل ومدته" to KEYS,
-            "اقتراح الكلمات" to TYPING, "التصحيح التلقائي" to TYPING, "الكتابة بالتمرير" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING, "سرعة تكرار الحذف" to TYPING, "الكتابة الصوتية" to TYPING, "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
+            "اقتراح الكلمات" to TYPING, "التصحيح التلقائي" to TYPING, "الكتابة بالتمرير" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING, "سرعة تكرار الحذف" to TYPING, "معاينة الحرف" to TYPING, "معايرة اللمس" to TYPING, "أزرار كبيرة" to SIZE, "الكتابة الصوتية" to TYPING, "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
             "الحافظة" to CLIP, "مدة الاحتفاظ بالحافظة" to CLIP, "حفظ صور الحافظة" to CLIP, "بقاء الحافظة مفتوحة بعد اللصق" to CLIP, "بقاء الكيبورد مفتوحاً بعد الإرسال" to CLIP,
             "لغات الكتابة" to LANGS, "تبديل اللغة" to LANGS,
             "الاهتزاز" to SOUND, "صوت الضغط" to SOUND,
@@ -436,6 +436,16 @@ class SettingsPage(
             if (list.any { it.key == "width_pct" }) choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
             { Prefs.align(act) }, { Prefs.setAlign(act, it) })
         }
+        val bigCard = ui.card()
+        ui.add(bigCard, ui.row("أزرار كبيرة (للأصابع الكبيرة)",
+            "ارتفاع وعرض وحروف أكبر وبدون صف أرقام — ضغطة وحدة", ui.chevron()) {
+            Prefs.setScale(act, 1.2f); Prefs.setLandscapeScale(act, 1.0f)
+            Prefs.setKeyWidthPct(act, 115); Prefs.setFont(act, 1.15f)
+            Prefs.setKeyGap(act, 2); Prefs.setNumRow(act, false)
+            Prefs.setKeyPreview(act, true)
+            onChange(false); onRebuild()
+        }.view)
+        addView(bigCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
         val card = ui.card()
         ui.add(card, ui.row("رجّع القياسات للافتراضي", "الألوان والثيم ما تتغير", null, c.accent) {
             Dimens.reset(act); onChange(false); onRebuild()
@@ -484,6 +494,11 @@ class SettingsPage(
         switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
             Prefs.sp(act).edit().putBoolean("suggest", it).apply()
         }
+        switchRow(card, "معاينة الحرف فوق الإصبع", "فقاعة كبيرة تبين الحرف قبل ما ترفع إصبعك، وتقدر تنزلق للصح", Prefs.keyPreview(act)) {
+            Prefs.setKeyPreview(act, it)
+        }
+        sliderRow(card, "معايرة اللمس يمين/يسار", -12, 12, Prefs.touchOffsetX(act), { "$it dp" }) { Prefs.setTouchOffsetX(act, it) }
+        sliderRow(card, "معايرة اللمس فوق/تحت", -12, 12, Prefs.touchOffsetY(act), { "$it dp" }) { Prefs.setTouchOffsetY(act, it) }
         sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }) { Prefs.setDeleteRepeatMs(act, it) }
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)

@@ -569,7 +569,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 c.drawLine(glidePts[i - 2], glidePts[i - 1], glidePts[i], glidePts[i + 1], glidePaint)
             glidePaint.alpha = 255
         }
-        if (popupKey != null) drawPopup(c)
+        if (popupKey != null) drawPopup(c) else drawKeyPreview(c)
     }
 
     // ---------- الضغط المطوّل ----------
@@ -702,9 +702,31 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         c.restore()
     }
 
+    /** فقاعة كبيرة فوق الإصبع تبين الحرف اللي راح ينكتب، وتقدر تنزلق للحرف الصح قبل ما ترفع إصبعك */
+    private fun drawKeyPreview(c: Canvas) {
+        val k = pressed ?: return
+        if (!Prefs.keyPreview(context) || k.code != 0 || k.label.length != 1) return
+        val w = maxOf(k.r.width() * 1.5f, context.dp(54).toFloat())
+        val h = context.dp(58).toFloat()
+        var left = k.r.centerX() - w / 2
+        left = left.coerceIn(2f, maxOf(2f, width - w - 2f))
+        val top = maxOf(2f, k.r.top - h - context.dp(6))
+        rect.set(left, top, left + w, top + h)
+        keyPaint.color = if (pressedCol != 0) pressedCol else colors.pressed
+        keyPaint.alpha = 255
+        c.drawRoundRect(rect, context.dp(14).toFloat(), context.dp(14).toFloat(), keyPaint)
+        val label = if (shift > 0 && mode == 1) k.label.uppercase() else k.label
+        textPaint.textSize = h * 0.55f
+        textPaint.color = colors.text
+        val fm = textPaint.fontMetrics
+        c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+    }
+
     private fun hit(x: Float, y: Float): Key? {
+        val ox = x + context.dp(Prefs.touchOffsetX(context))
+        val oy = y + context.dp(Prefs.touchOffsetY(context))
         for (row in rows) for (k in row.keys)
-            if (k.label.isNotEmpty() && k.r.contains(x, y)) return k
+            if (k.label.isNotEmpty() && k.r.contains(ox, oy)) return k
         return null
     }
 
@@ -852,7 +874,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     l.onDeleteWord()
                 }
                 val h = hit(e.x, e.y)
-                if (pressed?.code != DEL && h !== pressed) { pressed = h; armLongPress(h); invalidate() }
+                if (pressed?.code != DEL && h !== pressed) {
+                    // ثبات عند الحدود: ما يتبدّل الحرف إلا إذا دخل إصبعك داخل الزر الجديد بكمية واضحة،
+                    // حتى الإصبع الكبير ما يقفز بين حرفين على الحد
+                    val m = context.dp(4).toFloat()
+                    val ox = e.x + context.dp(Prefs.touchOffsetX(context))
+                    val oy = e.y + context.dp(Prefs.touchOffsetY(context))
+                    val deep = h == null || (ox > h.r.left + m && ox < h.r.right - m &&
+                        oy > h.r.top + m && oy < h.r.bottom - m)
+                    if (deep) { pressed = h; armLongPress(h); invalidate() }
+                }
             }
             MotionEvent.ACTION_UP -> {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
