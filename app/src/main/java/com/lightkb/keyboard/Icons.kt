@@ -50,9 +50,19 @@ object Icons {
             "trash" -> trash(c)
             "pin" -> pin(c, filled)
             "keyboard" -> keyboard(c)
+            "more" -> { stroke.strokeWidth = 3f; for (i in 0 until 3) c.drawPoint(5.5f + i * 6.5f, 12f, stroke) }
+            "toggle" -> toggle(c)
             "close" -> { c.drawLine(6f, 6f, 18f, 18f, stroke); c.drawLine(18f, 6f, 6f, 18f, stroke) }
         }
         c.restore()
+    }
+
+    private fun toggle(c: Canvas) {
+        rect.set(2.5f, 2.5f, 21.5f, 21.5f)
+        c.drawRoundRect(rect, 4.5f, 4.5f, stroke)
+        path.reset()
+        path.moveTo(10f, 7.5f); path.lineTo(14.5f, 12f); path.lineTo(10f, 16.5f)
+        c.drawPath(path, stroke)
     }
 
     private fun gear(c: Canvas) {

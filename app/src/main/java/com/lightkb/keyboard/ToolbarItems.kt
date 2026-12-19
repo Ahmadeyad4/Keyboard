@@ -54,6 +54,16 @@ object ToolbarItems {
         Prefs.sp(c).edit().putString("tb_order", l.joinToString(",")).apply()
     }
 
+    /** يسحب أداة لمكان أداة ثانية (للسحب المباشر بالشريط): الأداة تاخذ مكان الهدف والباقي يتزحزح */
+    fun moveTo(c: Context, id: String, targetId: String) {
+        val l = order(c).map { it.id }.toMutableList()
+        val i = l.indexOf(id); val j = l.indexOf(targetId)
+        if (i < 0 || j < 0 || i == j) return
+        l.removeAt(i)
+        l.add(j, id)
+        Prefs.sp(c).edit().putString("tb_order", l.joinToString(",")).apply()
+    }
+
     /** الأدوات الظاهرة فعلاً بالشريط */
     fun visible(c: Context): List<Item> = order(c).filter { isOn(c, it.id) }
 }

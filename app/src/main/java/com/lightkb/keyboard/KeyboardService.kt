@@ -35,6 +35,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var clip: ClipPanel
     private lateinit var edit: EditPanel
     private lateinit var stickers: StickerPanel
+    private lateinit var tbEdit: ToolbarEditPanel
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
     private var undoDeleteLen = 0      // للتراجع عن التصحيح التلقائي
@@ -96,8 +97,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 startActivity(Intent(this, SettingsActivity::class.java)
                     .putExtra("pick_sticker", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             })
+        tbEdit = ToolbarEditPanel(this, onBack = { showPanel(null); kv.rebuild() })
         gif.visibility = View.GONE
         settings.visibility = View.GONE
+        tbEdit.visibility = View.GONE
         clip.visibility = View.GONE
         edit.visibility = View.GONE
         stickers.visibility = View.GONE
@@ -112,6 +115,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             addView(clip, LinearLayout.LayoutParams(MATCH, WRAP))  // نفس الشي للحافظة (كتابة اسم قائمة)
             addView(edit, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(stickers, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(tbEdit, LinearLayout.LayoutParams(MATCH, WRAP))
             addView(stack, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
@@ -218,7 +222,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
         super.onUpdateSelection(a, b, c, d, e, f)
-        if (::kv.isInitialized) kv.setWords(wordBar(c != d))
+        if (::kv.isInitialized) kv.setBar(wordBar(c != d), emojiBar(c != d))
     }
 
     private fun wordBar(selecting: Boolean): List<String> {
@@ -235,6 +239,27 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val list = Words.suggest(this, w)
         val short = Words.shortcut(this, w) ?: return list
         return (listOf(short) + list).take(3)
+    }
+
+    /** اقتراح إيموجي للكلمة اللي تكتبها (أو اللي كتبتها توّ وبعدها مسافة) */
+    private fun emojiBar(selecting: Boolean): List<String> {
+        if (canUndo || selecting || isPassword() || glideAlts.isNotEmpty()) return emptyList()
+        if (!Prefs.emojiSuggest(this) || !Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
+        val cur = currentWord()
+        val w = if (cur.isNotEmpty()) cur else {
+            val b = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: ""
+            if (b.length >= 2 && b.last() == ' ' && Words.isWordChar(b[b.length - 2]))
+                b.trimEnd().takeLastWhile { Words.isWordChar(it) } else ""
+        }
+        return if (w.length < 2) emptyList() else EmojiSearch.suggestFor(w, 3)
+    }
+
+    override fun onPickEmoji(e: String) {
+        val ic = currentInputConnection ?: return
+        forgetDeleted()
+        // الكلمة تبقى، والإيموجي ينكتب بعدها
+        ic.commitText((if (currentWord().isNotEmpty()) " " else "") + e + " ", 1)
+        Prefs.pushRecentEmoji(this, e)
     }
 
     override fun onPickWord(w: String) {
@@ -259,7 +284,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             ic.endBatchEdit()
             glideWord = w
             Words.learn(this, w)
-            kv.setWords(wordBar(false))
+            kv.setBar(wordBar(false), emojiBar(false))
             return
         }
         glideAlts = emptyList(); glideWord = ""
@@ -284,7 +309,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         glideAlts = candidates.ifEmpty { listOf(word) }
         Words.learn(this, word)
         if (prev.isNotEmpty()) Words.learnPair(this, prev, word)
-        kv.setWords(wordBar(false))
+        kv.setBar(wordBar(false), emojiBar(false))
     }
 
     override fun onCursor(dir: Int) =
@@ -394,6 +419,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onClipboard() = showPanel(clip)
     override fun onEdit() = showPanel(edit)
     override fun onStickers() = showPanel(stickers)
+    override fun onToolbarEdit() = showPanel(tbEdit)
     override fun onVoice() = toggleVoice()
     override fun onPasteSuggestion(item: ClipItem) = paste(item)
     override fun onSuggestionClosed() { suggestion = null }
@@ -500,10 +526,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         clip.visibility = if (p === clip) View.VISIBLE else View.GONE
         edit.visibility = if (p === edit) View.VISIBLE else View.GONE
         stickers.visibility = if (p === stickers) View.VISIBLE else View.GONE
+        tbEdit.visibility = if (p === tbEdit) View.VISIBLE else View.GONE
         kv.visibility = if (p == null) View.VISIBLE else View.GONE
         if (p === gif) gif.ensureLoaded()
         if (p === clip) clip.refresh()
         if (p === stickers) stickers.refresh()
+        if (p === tbEdit) tbEdit.refresh()
     }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()

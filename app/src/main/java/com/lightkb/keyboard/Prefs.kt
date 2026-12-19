@@ -156,6 +156,9 @@ object Prefs {
     /** حفظ لقطات الشاشة الجديدة تلقائياً بالحافظة (يحتاج إذن الصور) */
     fun clipScreenshots(c: Context) = getB(c, "clip_screenshots", true)
     fun setClipScreenshots(c: Context, v: Boolean) = putB(c, "clip_screenshots", v)
+    /** اقتراح إيموجي بشريط الكلمات أثناء الكتابة */
+    fun emojiSuggest(c: Context) = getB(c, "emoji_suggest", true)
+    fun setEmojiSuggest(c: Context, v: Boolean) = putB(c, "emoji_suggest", v)
     fun clipSaveImages(c: Context) = getB(c, "clip_save_images", true)
     fun setClipSaveImages(c: Context, v: Boolean) = putB(c, "clip_save_images", v)
     /** فقاعة معاينة الحرف فوق الإصبع (تفيد الأصابع الكبيرة) */

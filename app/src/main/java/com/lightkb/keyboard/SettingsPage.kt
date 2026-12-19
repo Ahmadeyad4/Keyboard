@@ -498,6 +498,9 @@ class SettingsPage(
         switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
             Prefs.sp(act).edit().putBoolean("suggest", it).apply()
         }
+        switchRow(card, "اقتراح الإيموجي", "يطلع إيموجي مناسب للكلمة اللي تكتبها بشريط الاقتراحات، وتضغطه ينكتب", Prefs.emojiSuggest(act)) {
+            Prefs.setEmojiSuggest(act, it)
+        }
         switchRow(card, "معاينة الحرف فوق الإصبع", "فقاعة كبيرة تبين الحرف قبل ما ترفع إصبعك، وتقدر تنزلق للصح", Prefs.keyPreview(act)) {
             Prefs.setKeyPreview(act, it)
         }

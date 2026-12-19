@@ -114,6 +114,21 @@ object EmojiSearch {
         return s
     }
 
+    /** اقتراح إيموجي لكلمة وحدة مكتوبة: مطابقة تامة فقط (مو بداية الكلمة) حتى ما يكثر الإزعاج */
+    fun suggestFor(word: String, limit: Int = 3): List<String> {
+        val t = norm(word)
+        if (t.length < 2) return emptyList()
+        ensure()
+        val cand = HashSet<String>()
+        cand.add(t)
+        dict[t]?.let { cand.addAll(it) }
+        val out = ArrayList<String>()
+        for (item in items) {
+            if (item.words.any { it in cand }) { out.add(item.emoji); if (out.size >= limit) break }
+        }
+        return out
+    }
+
     fun search(q: String, limit: Int = 160): List<String> {
         val toks = q.trim().lowercase().split(' ').filter { it.isNotEmpty() }
         if (toks.isEmpty()) return emptyList()

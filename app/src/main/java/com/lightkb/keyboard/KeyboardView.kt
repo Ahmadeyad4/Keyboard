@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
@@ -43,6 +44,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onEdit() {}                   // لوحة تحرير النص
         fun onStickers() {}               // لوحة الملصقات
         fun onGlide(path: List<String>) {} // كتابة بالتمرير: الحروف اللي مر عليها الإصبع
+        fun onToolbarEdit() {}            // زر ⋯ بشريط الأدوات: إضافة/إخفاء الأدوات
+        fun onPickEmoji(e: String) { onText(e) }   // اقتراح إيموجي من شريط الكلمات
     }
 
     class Key(val label: String, val code: Int = 0, val weight: Float = 1f, val icon: String? = null) { val r = RectF() }
@@ -58,6 +61,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val WORD = -20   // اقتراحات الكلمات: -20، -21، -22
         const val TRANSLATE = -18; const val TPICK = -19
         const val VOICE = -23; const val EDIT = -24; const val STICKER = -25
+        const val MORE = -26; const val TOGGLE = -27
+        const val EMO = -30    // اقتراحات الإيموجي: -30، -31، -32
         const val TLANG = -50   // أزرار لغات الترجمة: TLANG - رقم اللغة
         val TR_LANGS = listOf(
             "ar" to "العربية", "en" to "English", "fa" to "فارسی", "tr" to "Türkçe", "ckb" to "کوردی",
@@ -95,6 +100,21 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     val targetLang: String get() = Prefs.sp(context).getString("tr_to", "en") ?: "en"
 
     private var words: List<String> = emptyList()
+    private var emojis: List<String> = emptyList()
+    private var forceTools = false      // المستخدم ضغط ›: يرجع شريط الأدوات لين يكتب شي جديد
+    private var dragId: String? = null  // أداة قيد السحب لتغيير مكانها
+    private var dragX = 0f
+    private val dragStart = Runnable {
+        val k = pressed
+        if (k != null && isTool(k) && !searching) {
+            dragId = toolId(k); dragX = touchX; pressed = null
+            hd.removeCallbacks(longPress)
+            Feedback.tap(this); invalidate()
+        }
+    }
+    private fun isTool(k: Key) = k.icon != null && k.code != MORE && k.code != TOGGLE && k.code != SETTINGS
+    private fun toolId(k: Key) = if (k.icon == "voice_on") "voice" else k.icon
+    private fun isSug(k: Key) = (k.code <= WORD && k.code >= WORD - 2) || (k.code <= EMO && k.code >= EMO - 2)
     /** الصوت شغّال: زر المايك يتحول لنقطة حمراء */
     var listening = false
         set(v) { if (field != v) { field = v; rebuild() } }
@@ -107,9 +127,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (spaceTrack && !spaceSwiped && !searching) { cursorMode = true; Feedback.tap(this) }
     }
 
-    fun setWords(w: List<String>) {
-        if (w == words) return
-        words = w
+    fun setWords(w: List<String>) = setBar(w, emojis)
+
+    /** شريط الاقتراحات: كلمات + إيموجي */
+    fun setBar(w: List<String>, e: List<String>) {
+        if (w == words && e == emojis) return
+        words = w; emojis = e; forceTools = false
         if (!searching && mode == 0) { build(); if (width > 0) layoutKeys(width.toFloat()); requestLayout(); invalidate() }
     }
 
@@ -222,7 +245,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     fun startInput(newMode: Int, capitalize: Boolean, numericField: Boolean = false) {
         latinOnly = numericField
-        searching = false; searchKind = 0; words = emptyList()
+        searching = false; searchKind = 0; words = emptyList(); emojis = emptyList(); forceTools = false
         mode = newMode
         val en = Prefs.enabledLangs(context)
         val sl = Prefs.startLang(context)
@@ -312,6 +335,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         invalidate()
     }
 
+    /** شريط الاقتراحات: نص عادي بدون مستطيلات، يفصل بينه خط رفيع (مثل كيبورد سامسونغ) */
+    private fun sugRow(withToggle: Boolean): Row {
+        val ks = ArrayList<Key>()
+        if (withToggle) ks += Key(" ", TOGGLE, 1f, "toggle")
+        words.take(3).forEachIndexed { i, w -> ks += Key(w, WORD - i, 2.6f) }
+        emojis.take(3).forEachIndexed { i, e -> ks += Key(e, EMO - i, 1.3f) }
+        if (lang.locale.startsWith("ar")) ks.reverse()   // العربي: أول اقتراح عند اليمين
+        return Row(ks, true, 0.8f)
+    }
+
     private fun build() {
         lpEnabled = Prefs.longPress(context)
         hintsOn = Prefs.hints(context)
@@ -322,10 +355,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         // المنسوخ الجديد ياخذ مكان شريط الأدوات مؤقتاً (✕ يرجّعه)
         val toolbar: Row? =
             if (suggestion != null) Row(listOf(Key(" ", SUGGEST, 8.6f), Key("✕", SUGCLOSE, 1.4f)), true, 0.75f)
-            else if (mode == 0 && words.isNotEmpty())
-                Row(List(3) { Key(words.getOrNull(it) ?: " ", WORD - it) }, true, 0.75f)
+            else if (mode == 0 && !forceTools && (words.isNotEmpty() || emojis.isNotEmpty())) sugRow(tbItems.isNotEmpty())
             else if (tbItems.isEmpty()) null
-            else Row(tbItems.map { Key(it.label, it.code, 1f, if (it.code == VOICE && listening) "voice_on" else it.id) }, true, 0.8f)
+            else Row(tbItems.map { Key(it.label, it.code, 1f, if (it.code == VOICE && listening) "voice_on" else it.id) } +
+                Key("⋯", MORE, 1f, "more"), true, 0.8f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
@@ -494,6 +527,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             )
             if (k.code == SBAR) { drawSearchBar(c); continue }
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
+            if (k.code == TOGGLE) {
+                Icons.draw(c, "toggle", rect.centerX(), rect.centerY(), minOf(rect.height(), rect.width()) * 0.6f, colors.text)
+                continue
+            }
+            if (isSug(k)) { drawSug(c, k); continue }
             if (k.icon != null) { drawToolbarIcon(c, k); continue }
             keyPaint.color = when {
                 k === pressed -> if (pressedCol != 0) pressedCol else colors.pressed
@@ -575,7 +613,56 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 c.drawLine(glidePts[i - 2], glidePts[i - 1], glidePts[i], glidePts[i + 1], glidePaint)
             glidePaint.alpha = 255
         }
+        drawDragging(c)
         if (popupKey != null) drawPopup(c) else drawKeyPreview(c)
+    }
+
+    /** اقتراح كلمة/إيموجي: نص بدون خلفية، وفاصل رفيع بينه وبين اللي قبله */
+    private fun drawSug(c: Canvas, k: Key) {
+        val h = rect.height()
+        val emoji = k.code <= EMO && k.code >= EMO - 2
+        if (k === pressed) {
+            keyPaint.color = colors.pressed; keyPaint.alpha = 140
+            c.drawRoundRect(rect, h / 2, h / 2, keyPaint); keyPaint.alpha = 255
+        }
+        sugPaint.style = Paint.Style.FILL
+        sugPaint.color = colors.text
+        sugPaint.typeface = if (emoji) Typeface.DEFAULT else Typeface.create(textPaint.typeface, Typeface.BOLD)
+        sugPaint.textSize = h * (if (emoji) 0.55f else 0.46f)
+        val t = TextUtils.ellipsize(k.label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
+        val m = sugPaint.fontMetrics
+        c.drawText(t, rect.centerX() - sugPaint.measureText(t) / 2, rect.centerY() - (m.ascent + m.descent) / 2, sugPaint)
+        val hasLeft = rows.any { r -> r.keys.any { o -> o !== k && isSug(o) && o.r.right <= k.r.left + 1f } }
+        if (hasLeft) {
+            keyPaint.color = colors.text; keyPaint.alpha = 50
+            val lw = context.dp(1).toFloat()
+            c.drawRect(k.r.left - lw / 2, rect.centerY() - h * 0.22f, k.r.left + lw / 2, rect.centerY() + h * 0.22f, keyPaint)
+            keyPaint.alpha = 255
+        }
+    }
+
+    /** الأداة المسحوبة تتبع الإصبع فوق الشريط */
+    private fun drawDragging(c: Canvas) {
+        val id = dragId ?: return
+        val k = rows.flatMap { it.keys }.firstOrNull { isTool(it) && toolId(it) == id } ?: return
+        val d = minOf(k.r.width(), k.r.height()) * 0.94f * 1.18f
+        val cx = dragX.coerceIn(x0 + d / 2, x0 + contentW - d / 2)
+        val cy = k.r.centerY()
+        keyPaint.color = 0x40000000; c.drawCircle(cx, cy + context.dp(2), d / 2f, keyPaint)
+        keyPaint.color = colors.pressed; c.drawCircle(cx, cy, d / 2f, keyPaint)
+        Icons.draw(c, id, cx, cy, d * 0.5f, colors.text, colors.pressed)
+    }
+
+    private fun dragMove(x: Float) {
+        dragX = x
+        val id = dragId ?: return
+        val over = rows.flatMap { it.keys }.firstOrNull { isTool(it) && toolId(it) != id && x >= it.r.left && x <= it.r.right }
+        if (over != null && abs(x - over.r.centerX()) < over.r.width() * 0.3f) {
+            ToolbarItems.moveTo(context, id, toolId(over) ?: return)
+            Feedback.tap(this)
+            build(); if (width > 0) layoutKeys(width.toFloat())
+        }
+        invalidate()
     }
 
     /** زر شريط الأدوات: دائرة ناعمة بلون الأزرار الخاصة + أيقونة خطية (مثل كيبورد سامسونغ) */
@@ -584,9 +671,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val cx = rect.centerX(); val cy = rect.centerY()
         val bubble = if (k === pressed) (if (pressedCol != 0) pressedCol else colors.pressed) else colors.special
         keyPaint.color = bubble
-        if (keyAlpha < 255) keyPaint.alpha = keyAlpha
+        keyPaint.alpha = if (dragId != null && toolId(k) == dragId) 70 else keyAlpha
         c.drawCircle(cx, cy, d / 2f, keyPaint)
         keyPaint.alpha = 255
+        if (dragId != null && toolId(k) == dragId) return    // مكانها الفارغ أثناء السحب
         Icons.draw(c, k.icon ?: return, cx, cy, d * 0.56f, colors.text, bubble)
     }
 
@@ -621,6 +709,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun armLongPress(k: Key?) {
         hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+        hd.removeCallbacks(dragStart)
+        if (k != null && isTool(k) && !searching) hd.postDelayed(dragStart, 450)
         if (k?.code == SETTINGS) hd.postDelayed(settingsHold, 500)
         if (k != null && altsFor(k).isNotEmpty())
             hd.postDelayed(longPress, Prefs.longPressDelay(context).toLong())
@@ -845,6 +935,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (dragId != null) { dragMove(e.x); return true }
                 if (popupKey != null) { popupSelect(e.x, e.y); return true }
                 if (glideKeys.isNotEmpty() && !spaceTrack) {
                     val dist = kotlin.math.hypot(e.x - glideStartX, e.y - glideStartY)
@@ -909,7 +1000,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 }
             }
             MotionEvent.ACTION_UP -> {
-                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
+                if (dragId != null) { dragId = null; pressed = null; build(); if (width > 0) layoutKeys(width.toFloat()); invalidate(); return true }
                 if (gliding) {
                     val path = ArrayList(glideKeys)
                     gliding = false; glideKeys.clear(); glidePts.clear(); pressed = null
@@ -941,7 +1033,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
-                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
+                dragId = null
                 clearPopup(); pressed = null
                 gliding = false; glideKeys.clear(); glidePts.clear()
                 spaceTrack = false; spaceSwiped = false
@@ -1133,6 +1226,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             SUGCLOSE -> dismissSuggestion()
             TRANSLATE -> beginSearch(5)
             WORD, WORD - 1, WORD - 2 -> words.getOrNull(WORD - k.code)?.let { l.onPickWord(it) }
+            EMO, EMO - 1, EMO - 2 -> emojis.getOrNull(EMO - k.code)?.let { l.onPickEmoji(it) }
+            MORE -> l.onToolbarEdit()
+            TOGGLE -> { forceTools = true; build(); if (width > 0) layoutKeys(width.toFloat()); requestLayout(); invalidate() }
             TPICK -> { picking = !picking; rebuild() }
             SHIFT -> {
                 val now = SystemClock.uptimeMillis()
@@ -1165,7 +1261,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onDetachedFromWindow() {
-        hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
+        hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
         super.onDetachedFromWindow()
     }
 }
