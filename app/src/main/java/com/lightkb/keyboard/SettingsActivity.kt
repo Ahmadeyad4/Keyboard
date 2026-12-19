@@ -43,16 +43,25 @@ class SettingsActivity : Activity() {
         buildUi()
         if (check && b == null) onUpdateClick()
         UpdateJob.schedule(this)
-        // أندرويد 13+ يحتاج موافقة على الإشعارات
-        if (Build.VERSION.SDK_INT >= 33 && b == null &&
-            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 8)
+        // أندرويد 13+ يحتاج موافقة على الإشعارات، ولقطات الشاشة تحتاج إذن الصور (نطلبهم بنافذة وحدة)
+        if (b == null) {
+            val need = ArrayList<String>()
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
+                need += "android.permission.POST_NOTIFICATIONS"
+            if (Prefs.clipScreenshots(this) && !ScreenshotWatcher.hasPermission(this)) need += ScreenshotWatcher.permission()
+            if (need.isNotEmpty() && Build.VERSION.SDK_INT >= 23) requestPermissions(need.toTypedArray(), 8)
         }
         if (b == null && intent.getBooleanExtra("request_mic", false) &&
             checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
             requestPermissions(arrayOf("android.permission.RECORD_AUDIO"), 9)
         }
         if (b == null && intent.getBooleanExtra("pick_sticker", false)) pickSticker()
+    }
+
+    /** يطلب إذن الصور حتى تنحفظ لقطات الشاشة بالحافظة (يُستدعى من الإعدادات) */
+    fun askScreenshotPermission() {
+        if (Build.VERSION.SDK_INT >= 23 && !ScreenshotWatcher.hasPermission(this))
+            requestPermissions(arrayOf(ScreenshotWatcher.permission()), 10)
     }
 
     override fun onSaveInstanceState(out: Bundle) {

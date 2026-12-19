@@ -153,6 +153,9 @@ object Prefs {
     /** مدة الاحتفاظ بالحافظة: 0 دائماً، 1 يوم، 2 أسبوع، 3 شهر */
     fun clipRetention(c: Context) = getI(c, "clip_retention", 0, 0, 3)
     fun setClipRetention(c: Context, v: Int) = putI(c, "clip_retention", v, 0, 3)
+    /** حفظ لقطات الشاشة الجديدة تلقائياً بالحافظة (يحتاج إذن الصور) */
+    fun clipScreenshots(c: Context) = getB(c, "clip_screenshots", true)
+    fun setClipScreenshots(c: Context, v: Boolean) = putB(c, "clip_screenshots", v)
     fun clipSaveImages(c: Context) = getB(c, "clip_save_images", true)
     fun setClipSaveImages(c: Context, v: Boolean) = putB(c, "clip_save_images", v)
     /** فقاعة معاينة الحرف فوق الإصبع (تفيد الأصابع الكبيرة) */

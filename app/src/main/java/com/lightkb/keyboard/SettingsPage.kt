@@ -475,6 +475,10 @@ class SettingsPage(
     private fun clipboard(card: LinearLayout) {
         choiceRow(card, "مدة الاحتفاظ بالحافظة", listOf("دائماً", "يوم واحد", "أسبوع", "شهر"),
             { Prefs.clipRetention(act) }, { Prefs.setClipRetention(act, it) })
+        switchRow(card, "حفظ لقطات الشاشة بالحافظة", "كل لقطة شاشة تنحفظ تلقائياً بالحافظة حتى تلصقها وترسلها (يطلب إذن الصور؛ اختر «السماح بالكل»)", Prefs.clipScreenshots(act)) {
+            Prefs.setClipScreenshots(act, it)
+            if (it) (act as? SettingsActivity)?.askScreenshotPermission()
+        }
         switchRow(card, "حفظ صور الحافظة", "إذا طفيته ما تنحفظ الصور المنسوخة", Prefs.clipSaveImages(act)) {
             Prefs.setClipSaveImages(act, it)
         }

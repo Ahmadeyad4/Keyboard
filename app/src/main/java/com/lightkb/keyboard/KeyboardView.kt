@@ -45,7 +45,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onGlide(path: List<String>) {} // كتابة بالتمرير: الحروف اللي مر عليها الإصبع
     }
 
-    class Key(val label: String, val code: Int = 0, val weight: Float = 1f) { val r = RectF() }
+    class Key(val label: String, val code: Int = 0, val weight: Float = 1f, val icon: String? = null) { val r = RectF() }
     class Row(val keys: List<Key>, val fill: Boolean, val hf: Float)
 
     companion object {
@@ -325,7 +325,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             else if (mode == 0 && words.isNotEmpty())
                 Row(List(3) { Key(words.getOrNull(it) ?: " ", WORD - it) }, true, 0.75f)
             else if (tbItems.isEmpty()) null
-            else Row(tbItems.map { Key(if (it.code == VOICE && listening) "🔴" else it.label, it.code, it.weight) }, true, 0.75f)
+            else Row(tbItems.map { Key(it.label, it.code, 1f, if (it.code == VOICE && listening) "voice_on" else it.id) }, true, 0.8f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
@@ -494,6 +494,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             )
             if (k.code == SBAR) { drawSearchBar(c); continue }
             if (k.code == SUGGEST) { drawSuggestion(c, k === pressed); continue }
+            if (k.icon != null) { drawToolbarIcon(c, k); continue }
             keyPaint.color = when {
                 k === pressed -> if (pressedCol != 0) pressedCol else colors.pressed
                 k.code == 0 && k.label == picked -> colors.pressed
@@ -575,6 +576,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             glidePaint.alpha = 255
         }
         if (popupKey != null) drawPopup(c) else drawKeyPreview(c)
+    }
+
+    /** زر شريط الأدوات: دائرة ناعمة بلون الأزرار الخاصة + أيقونة خطية (مثل كيبورد سامسونغ) */
+    private fun drawToolbarIcon(c: Canvas, k: Key) {
+        val d = minOf(rect.width(), rect.height()) * 0.94f
+        val cx = rect.centerX(); val cy = rect.centerY()
+        val bubble = if (k === pressed) (if (pressedCol != 0) pressedCol else colors.pressed) else colors.special
+        keyPaint.color = bubble
+        if (keyAlpha < 255) keyPaint.alpha = keyAlpha
+        c.drawCircle(cx, cy, d / 2f, keyPaint)
+        keyPaint.alpha = 255
+        Icons.draw(c, k.icon ?: return, cx, cy, d * 0.56f, colors.text, bubble)
     }
 
     // ---------- الضغط المطوّل ----------

@@ -60,15 +60,20 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
+    private val shots by lazy {
+        ScreenshotWatcher(this) { item -> refreshClip(); suggest(item) }
+    }
 
     override fun onCreate() {
         super.onCreate()
         UpdateJob.schedule(this)
         cm.addPrimaryClipChangedListener(clipListener)
+        shots.start()
     }
 
     override fun onDestroy() {
         cm.removePrimaryClipChangedListener(clipListener)
+        shots.stop()
         stopVoice()
         recognizer?.destroy(); recognizer = null
         super.onDestroy()
