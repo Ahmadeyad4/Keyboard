@@ -124,6 +124,9 @@ object Prefs {
     /** منع المسافة المزدوجة بالغلط — مستقل عن التصحيح الذكي */
     fun preventDoubleSpace(c: Context) = getB(c, "prevent_dspace", true)
     fun setPreventDoubleSpace(c: Context, v: Boolean) = putB(c, "prevent_dspace", v)
+    /** عرض زر الحذف كنسبة من عرض حرف (140 = أكبر من الحرف بـ40%) */
+    fun delWidth(c: Context) = getI(c, "del_width", 140, 90, 200)
+    fun setDelWidth(c: Context, v: Int) = putI(c, "del_width", v, 90, 200)
     /** مفتاح الإيموجي بالصف السفلي */
     fun emojiKey(c: Context) = getB(c, "emoji_key", true)
     fun setEmojiKey(c: Context, v: Boolean) = putB(c, "emoji_key", v)

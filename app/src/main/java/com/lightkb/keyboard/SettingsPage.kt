@@ -530,6 +530,10 @@ class SettingsPage(
             else "اضغط حتى تشوف شنو راح يتغيّر قبل التطبيق", ui.chevron()) {
             bigKeysDialog()
         }.view)
+        sliderRow(bigCard, "عرض زر الحذف ⌫", 90, 200, Prefs.delWidth(act), pct,
+            sub = "شكد أعرض من الحرف الواحد. أكبر = أسهل بالإصابة، بس حروف الصف الثالث تضيق شوية") {
+            Prefs.setDelWidth(act, it)
+        }
         addView(bigCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
         val card = ui.card()
         ui.add(card, ui.row("رجّع القياسات للافتراضي", "اضغط حتى تشوف شنو راح يرجع قبل التطبيق", null, c.accent) {

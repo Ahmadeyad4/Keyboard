@@ -458,13 +458,19 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 if (Prefs.numRow(context) && !searching) rows += Row(digitKeys(), true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
-                val r3 = lang.rows[2].map { Key(it) }
-                val extra = max - r3.size
+                val extra = max - lang.rows[2].size
                 val k3 = ArrayList<Key>()
                 if (lang.hasCase) {
-                    k3.add(Key("⇧", SHIFT, extra / 2)); k3.addAll(r3); k3.add(Key("⌫", DEL, extra / 2))
+                    k3.add(Key("⇧", SHIFT, extra / 2))
+                    k3.addAll(lang.rows[2].map { Key(it) })
+                    k3.add(Key("⌫", DEL, extra / 2))
                 } else {
-                    k3.addAll(r3); k3.add(Key("⌫", DEL, extra))
+                    // العربي 11 حرف بالصف الثالث فالحذف كان ينضغط لصفر تقريباً:
+                    // نعطيه عرضاً حقيقياً والحروف تتقاسم الباقي
+                    val delW = Prefs.delWidth(context) / 100f
+                    val letterW = (max - delW) / lang.rows[2].size
+                    k3.addAll(lang.rows[2].map { Key(it, 0, letterW) })
+                    k3.add(Key("⌫", DEL, delW))
                 }
                 rows += Row(k3, true, 1f)
                 rows += bottom(max, Key("?123", SYM, 1.5f))
