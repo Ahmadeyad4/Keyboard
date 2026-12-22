@@ -157,11 +157,17 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         forgetDeleted()
         glideAlts = emptyList(); glideWord = ""
         if (s.length == 1 && !Words.isWordChar(s[0])) {
-            // التصحيح التلقائي (إذا مفعّل): كلمة غير معروفة ومرشح واضح واحد
-            if (Prefs.autocorrect(this) && !isPassword() && Words.shortcut(this, currentWord()) == null) {
+            // التصحيح الذكي (مثل سامسونغ) والتصحيح التلقائي: كلمة غير معروفة ومرشح واضح واحد
+            if ((Prefs.smartFix(this) || Prefs.autocorrect(this)) && !isPassword() &&
+                Words.shortcut(this, currentWord()) == null) {
                 val typed = currentWord()
-                val fixed = if (typed.length >= 3 && typed.first().isLowerCase() || typed.length >= 3 && typed.any { it.code in 0x0600..0x06FF })
-                    Words.correction(this, typed) else null
+                val fixed = when {
+                    Prefs.smartFix(this) -> Words.smartFix(this, typed)
+                        ?: if (Prefs.autocorrect(this)) Words.correction(this, typed) else null
+                    typed.length >= 3 && (typed.first().isLowerCase() ||
+                        typed.any { it.code in 0x0600..0x06FF }) -> Words.correction(this, typed)
+                    else -> null
+                }
                 if (fixed != null && fixed != typed) {
                     ic.beginBatchEdit()
                     ic.deleteSurroundingText(typed.length, 0)
@@ -175,6 +181,11 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 }
             }
             learnCurrent()
+        }
+        // التصحيح الذكي يمنع المسافة المزدوجة بعد حرف (ضغطة مسافة زايدة بالغلط)
+        if (s == " " && Prefs.smartFix(this) && !Prefs.doubleSpace(this) && !isPassword()) {
+            val b = ic.getTextBeforeCursor(2, 0)
+            if (b != null && b.length == 2 && b[1] == ' ' && b[0].isLetterOrDigit()) return
         }
         // مسافتين = نقطة + مسافة (إذا مفعّلة بالإعدادات)
         if (s == " " && Prefs.doubleSpace(this)) {
@@ -273,6 +284,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             if (delLen > 0) ic.deleteSurroundingText(delLen, 0)
             ic.commitText(if (delLen > 0) insert else back, 1)
             ic.endBatchEdit()
+            // تراجع عن تصحيح = الكلمة الأصلية مقصودة: نتعلّمها حتى ما تنصحّح مرة ثانية
+            if (delLen > 0) {
+                val original = insert.trim()
+                if (original.length >= 2 && original.all { Words.isWordChar(it) } && !isPassword())
+                    Words.learn(this, original, force = true)
+            }
             return
         }
         forgetDeleted()

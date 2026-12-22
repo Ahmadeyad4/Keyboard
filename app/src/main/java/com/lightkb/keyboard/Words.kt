@@ -11,7 +11,18 @@ object Words {
         "مرحبا شكرا جزيلا بارك فيك يعطيك العافية تسلم ايدك ما قصرت على راسي تدلل اغاتي عيني قلبي روحي حياتي عمري صديقي اختي اخويه اهلي ناسي حبايبي الغالي الغالية العزيز العزيزة المحترم استاذنا دكتورنا مهندس مدير موظف طالب معلم مدرسة جامعة مستشفى صيدلية سوق محل مطعم كافيه حديقة شارع جسر مدينة قرية محافظة منطقة حي بيت شقة غرفة مطبخ حمام باب شباك سيارة دراجة طيارة قطار باص تكسي طريق سفر رحلة اجازة عطلة دوام شغل وظيفة راتب فلوس سعر غالي رخيص جديد قديم كبير صغير طويل قصير سريع بطيء قوي ضعيف حار بارد حلو مر حامض مالح لذيذ طيب جميل قبيح نظيف وسخ سهل صعب مهم ضروري ممكن مستحيل صحيح غلط حق باطل خير شر حب كره فرح حزن خوف امل حلم ذكرى صورة فيديو اغنية كتاب قصة خبر معلومة سؤال جواب مشكلة حل فكرة رأي كلام حديث صوت لغة كلمة حرف جملة نص رسالة مكالمة اجتماع موعد وقت ساعة دقيقة ثانية يوم اسبوع شهر سنة صباح مساء ليل نهار اليوم غدا امس الان بعدين قبل شوية هواية كلش زين خوش تمام عادي طبيعي اكيد طبعا يمكن يجوز لازم المفروض يصير ما يصير اريد تريد يريد نريد احب تحب يحب اعرف تعرف يعرف اشوف تشوف يشوف اسمع تسمع اسوي تسوي يسوي اروح تروح يروح اجي تجي يجي اكل تشرب انام اصحى اشتغل ادرس العب اضحك ابكي افكر اتذكر انسى انتظر اوصل ارجع ابقى اطلع ادخل افتح اغلق اشتري ابيع ادفع اخذ انطي اجيب اودي اساعد اشكر اعتذر اسامح ازور اقابل اتكلم اكتب اقرا اتعلم اعلم " +
         "hello hi hey thanks thank please sorry welcome goodbye morning evening night today tomorrow yesterday now later soon always never sometimes maybe really very much many few more less better best good bad great nice happy sad angry tired hungry thirsty busy free ready sure okay yes no maybe right wrong true false important easy hard difficult possible impossible new old big small long short fast slow hot cold beautiful ugly clean dirty strong weak young old first last next other same different another every each all some any none someone something everyone everything nothing people person man woman friend family brother sister mother father son daughter teacher student doctor work job school university hospital market shop restaurant house home room kitchen door window car road city country world time day week month year hour minute second money price food water coffee tea bread rice chicken meat fruit phone computer internet message photo video music book story question answer problem idea word language english arabic iraq baghdad love life happy birthday congratulations good luck take care see you call me send me wait a moment i am you are he is she is we are they are i want i need i know i think i feel i hope i wish can could will would should must have has had do does did go goes went come came see saw say said get got make made take took give gave find found tell told become became leave left put mean meant keep kept let begin began seem seemed help helped talk talked turn turned start started show showed hear heard play played run ran move moved live lived bring brought happen happened write wrote sit sat stand stood lose lost pay paid meet met continue continued set learn learned change changed lead led understand understood watch watched follow followed stop stopped create created speak spoke read allow allowed add added spend spent grow grew open opened walk walked win won offer offered remember remembered consider considered appear appeared buy bought wait waited serve served die died send sent build built stay stayed fall fell cut reach reached kill killed remain remained"
 
+
+    /** كلمات يومية إضافية (أكل وبيت وأفعال بصيغها العراقية وأسماء شائعة) حتى التصحيح الذكي
+     *  يعرف الكلمة المقصودة من سياقها. وزنها أعلى من القاموس الأساسي. */
+    private const val SEED2 =
+        "جبن طماطة طماطم خيار بصل ثوم بطاطا بيض حليب لبن زبدة سكر ملح فلفل صمون رقي عنب تفاح برتقال موز ليمون تمر قهوة شاي عصير ماء اهل أهل مغرب صبح ظهر عصر فجر ويا وياي وياك وياه وياها سوك سوق محل دكان فرن صيدلية مستشفى عيادة مطعم كافيه حديقة جسر نهر بحر جبل صحرا قرية مدينة محافظة منطقة شارع زقاق دربونة بيت دار شقة غرفة مطبخ حمام سطح حوش باب شباك درج مصعد سيارة دراجة باص قطار طيارة سفينة مشحوف زورق " +
+        "نرجع ترجع يرجع رجع رجعت رجعنا نروح تروح يروح رحت رحنا نجي تجي يجي اجيت اجينا نشتري تشتري يشتري اشتريت اشترينا نبيع تبيع يبيع بعت ناكل تاكل ياكل اكلت اكلنا نشرب تشرب يشرب شربت نتعشى تتعشى يتعشى تعشى نتريك نتغدى نتغدا ننام تنام ينام نمت نكعد تكعد يكعد كعدت كعدنا نطلع تطلع يطلع طلعت ندخل تدخل يدخل دخلت نوصل توصل يوصل وصلت ننتظر تنتظر ينتظر انتظرت نشوف تشوف يشوف شفت نسمع تسمع يسمع سمعت نحجي تحجي يحجي حجيت نكول تكول يكول كلت نكتب تكتب يكتب كتبت نقرا تقرا يقرا قريت نشتغل تشتغل يشتغل اشتغلت ندرس تدرس يدرس درست نلعب تلعب يلعب لعبت نضحك تضحك يضحك ضحكت نبجي تبجي يبجي بجيت نفكر تفكر يفكر فكرت نتذكر تتذكر يتذكر تذكرت ننسى تنسى ينسى نسيت نعرف تعرف يعرف عرفت نفهم تفهم يفهم فهمت نساعد تساعد يساعد ساعدت نشكر تشكر يشكر شكرت نعتذر تعتذر يعتذر اعتذرت نزور تزور يزور زرت نقابل تقابل يقابل قابلت نسافر تسافر يسافر سافرت نمشي تمشي يمشي مشيت نركض تركض يركض ركضت نوكف توكف يوكف وكفت نكمل تكمل يكمل كملت نبدي تبدي يبدي بديت نخلص تخلص يخلص خلصت نسوي تسوي يسوي سويت نكدر تكدر يكدر كدرت نريد تريد يريد ردت نحب تحب يحب حبيت نكره تكره يكره نتمنى تتمنى يتمنى تمنيت ندعي تدعي يدعي دعيت نصلي تصلي يصلي صليت نصوم تصوم يصوم صمت نفطر تفطر يفطر فطرت " +
+        "مشينا وصلنا تعبنا كعدنا اكلنا شربنا نمنا طلعنا دخلنا اشترينا بعنا شفنا سمعنا حجينا كتبنا قرينا اشتغلنا درسنا لعبنا ضحكنا فكرنا تذكرنا نسينا عرفنا فهمنا ساعدنا شكرنا زرنا قابلنا سافرنا ركضنا وكفنا كملنا بدينا خلصنا سوينا كدرنا ردنا حبينا جوعان عطشان بردان زهكان " +
+        "محمد احمد علي حسين حسن عمر خالد سارة فاطمة مريم زينب نور هدى رنا دينا ليلى سلمى هبة ريم شهد مصطفى مرتضى منتظر كرار حيدر عباس جعفر صادق كاظم جواد مهدي رضا سجاد امير يوسف ابراهيم اسماعيل زهراء رقية سكينة حوراء بنين تبارك " +
+        "اليوم باجر امس هسه بعدين قبل شوية هواية كلش زين خوش تمام عادي اكيد طبعا يمكن لازم يجوز صدك كذب غلط صحيح سهل صعب مهم ضروري ممكن مستحيل غالي رخيص حار بارد حلو مر حامض مالح لذيذ طيب جميل نظيف وسخ قوي ضعيف سريع بطيء طويل قصير كبير صغير جديد قديم قريب بعيد اول اخر ثاني ثالث رابع خامس واحد اثنين ثلاثة اربعة خمسة ستة سبعة ثمانية تسعة عشرة عشرين ثلاثين اربعين خمسين مية الف مليون دينار دولار سعر فلوس راتب شغل دوام عطلة اجازة امتحان مدرسة جامعة كلية استاذ طالب دكتور مهندس مدير موظف معلم صديق اخ اخت اب ام ابن بنت زوج زوجة عائلة ناس عالم دنيا حياة موت حب فرح حزن خوف امل حلم ذكرى صورة فيديو اغنية كتاب قصة خبر معلومة سؤال جواب مشكلة حل فكرة رأي كلام حديث صوت لغة كلمة حرف جملة رسالة مكالمة اجتماع موعد وقت ساعة دقيقة ثانية يوم اسبوع شهر سنة"
+
     private val map = HashMap<String, Int>()
+    private val normMap = HashMap<String, Int>()   // كلمة موحّدة الهمزات -> أعلى وزن
     private val bigrams = HashMap<String, HashMap<String, Int>>()
     private var loaded = false
     private var dirty = 0
@@ -29,6 +40,7 @@ object Words {
         if (loaded) return
         loaded = true
         SEED.split(' ').forEach { map[it] = 1 }
+        SEED2.split(' ').forEach { if ((map[it] ?: 0) < 2) map[it] = 2 }
         try {
             if (file(c).exists()) file(c).forEachLine {
                 val p = it.split(' ')
@@ -45,6 +57,15 @@ object Words {
                 if (p.size == 3) bigrams.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         } catch (e: Exception) { }
+        rebuildNorm()
+    }
+
+    private fun rebuildNorm() {
+        normMap.clear()
+        for ((w, f) in map) {
+            val n = norm(w)
+            if ((normMap[n] ?: 0) < f) normMap[n] = f
+        }
     }
 
     fun isWordChar(ch: Char) = ch.isLetter() || ch.code in 0x064B..0x065F
@@ -62,10 +83,15 @@ object Words {
         shortcuts(c).lineSequence().map { it.split('=', limit = 2) }
             .firstOrNull { it.size == 2 && it[0].trim() == typed && it[1].isNotBlank() }?.get(1)?.trim()
 
-    fun learn(c: Context, w: String) {
+    fun learn(c: Context, w: String, force: Boolean = false) {
         ensure(c)
         if (w.length < 2 || w.length > 24) return
+        // لا نتعلّم كلمة تبدو غلطة ضغط جار (حتى ما تصير "معروفة" وتمنع تصحيحها بعدين).
+        // force = المستخدم تراجع عن التصحيح، يعني كلمته مقصودة فعلاً.
+        if (!force && smartFix(c, w) != null) return
         map[w] = (map[w] ?: 0) + 2
+        val n = norm(w)
+        if ((normMap[n] ?: 0) < (map[w] ?: 0)) normMap[n] = map[w] ?: 0
         if (++dirty >= 5) save(c)
     }
 
@@ -81,7 +107,7 @@ object Words {
         } catch (e: Exception) { }
     }
 
-    fun isKnown(c: Context, w: String): Boolean { ensure(c); return w in map || norm(w) in map.keys.map { norm(it) } }
+    fun isKnown(c: Context, w: String): Boolean { ensure(c); return norm(w) in normMap }
 
     /** يتعلم أن next تجي بعد prev، حتى يقترحها بالمرة الجاية */
     fun learnPair(c: Context, prev: String, next: String) {
@@ -98,6 +124,108 @@ object Words {
         if (prev.isEmpty()) return emptyList()
         val direct = bigrams[prev] ?: bigrams.entries.firstOrNull { norm(it.key) == norm(prev) }?.value
         return direct?.entries?.sortedByDescending { it.value }?.map { it.key }?.take(3) ?: emptyList()
+    }
+
+
+    // ---------- التصحيح الذكي (مثل سامسونغ/Gboard) ----------
+    // صفوف الحروف حتى نعرف جيران كل حرف على الكيبورد
+    private val keyRows = listOf(
+        "ضصثقفغعهخحج", "شسيبلاتنمكط", "ذءؤرىةوزظد",
+        "qwertyuiop", "asdfghjkl", "zxcvbnm"
+    )
+    private val keyPos: Map<Char, Triple<Int, Int, Int>> by lazy {
+        val m = HashMap<Char, Triple<Int, Int, Int>>()
+        keyRows.forEachIndexed { r, row -> row.forEachIndexed { col, ch -> m[ch] = Triple(r, col, row.length) } }
+        m
+    }
+
+    private fun neighbors(ch: Char): List<Char> {
+        val (r, col, len) = keyPos[ch.lowercaseChar()] ?: return emptyList()
+        val x = if (len > 1) col.toFloat() / (len - 1) else 0f
+        val out = ArrayList<Char>()
+        for ((other, p) in keyPos) {
+            if (other == ch.lowercaseChar()) continue
+            if ((r < 3) != (p.first < 3)) continue          // عربي ويا عربي، إنجليزي ويا إنجليزي
+            val ox = if (p.third > 1) p.second.toFloat() / (p.third - 1) else 0f
+            if (kotlin.math.abs(r - p.first) <= 1 && kotlin.math.abs(x - ox) <= 0.13f) out += other
+        }
+        return out
+    }
+
+    /**
+     * قوة معرفتنا بالكلمة: تطابق كامل أقوى، وبعده حذف سوابق شائعة (و، ال، لل، بال...)
+     * ولواحق ضمير (ها، هم، نا...) بغرامة حسب طول المحذوف. هيج "للسوق" معروفة لأن "سوق" معروفة،
+     * و"وجبن" معروفة لأن "جبن" معروفة.
+     */
+    private fun knownScore(word: String): Int {
+        val w = norm(word)
+        val variants = HashMap<String, Int>()
+        variants[w] = 0
+        for (p in listOf("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك")) {
+            if (w.startsWith(p) && w.length - p.length >= 2) {
+                val v = w.substring(p.length)
+                if ((variants[v] ?: 99) > p.length) variants[v] = p.length
+            }
+        }
+        for ((base, pen) in HashMap(variants)) {
+            for (suf in listOf("ها", "هم", "هن", "كم", "كن", "نا", "ني", "ي", "ه", "ك")) {
+                if (base.endsWith(suf) && base.length - suf.length >= 3) {
+                    val v = base.substring(0, base.length - suf.length)
+                    val np = pen + suf.length
+                    if ((variants[v] ?: 99) > np) variants[v] = np
+                }
+            }
+        }
+        var best = -99
+        for ((v, pen) in variants) {
+            val f = normMap[v] ?: continue
+            val score = f * 10 - pen * 5
+            if (score > best) best = score
+        }
+        return best
+    }
+
+    /**
+     * يخمّن الكلمة المقصودة إذا نزل الإصبع على حرف جار الحرف الصح (أو حرف زايد/ناقص/متبدّل)،
+     * مثل ما يسوي سامسونغ وGboard. متحفّظ عمداً: الكلمة المعروفة ما تتغيّر، والمرشح لازم يكون
+     * واضحاً وحده بدون منافس قريب، حتى ما يخرب أسماء وكلمات مقصودة.
+     */
+    fun smartFix(c: Context, typed: String): String? {
+        ensure(c)
+        if (typed.length < 4) return null
+        if (typed.drop(1).any { it.isUpperCase() }) return null   // اسم/اختصار إنجليزي: لا تلمسه
+        if (knownScore(typed) >= 10) return null                  // كلمة معروفة: مقصودة
+        val cands = HashMap<String, Int>()
+        fun add(cand: String, need: Int) {
+            if (cand == typed) return
+            val score = knownScore(cand)
+            if (score >= need && score > (cands[cand] ?: -99)) cands[cand] = score
+        }
+        for (i in typed.indices) {
+            // حرف جار بدل الحرف المضغوط (الغلطة الأشيع عندك)
+            for (nb in neighbors(typed[i])) {
+                val repl = if (typed[i].isUpperCase()) nb.uppercaseChar() else nb
+                add(typed.substring(0, i) + repl + typed.substring(i + 1), if (typed.length == 4) 15 else 10)
+            }
+            // حرف زايد انضغط بالغلط
+            if (typed.length >= 5) add(typed.substring(0, i) + typed.substring(i + 1), 10)
+            // حرفان متبدّلان
+            if (i + 1 < typed.length)
+                add(typed.substring(0, i) + typed[i + 1] + typed[i] + typed.substring(i + 2), 15)
+        }
+        // حرف ناقص: نجرب حروف جيران الحرفين اللي حول الفراغ فقط
+        for (i in 0..typed.length) {
+            val adj = HashSet<Char>()
+            if (i > 0) { adj += neighbors(typed[i - 1]); adj += typed[i - 1].lowercaseChar() }
+            if (i < typed.length) { adj += neighbors(typed[i]); adj += typed[i].lowercaseChar() }
+            for (ch in adj) add(typed.substring(0, i) + ch + typed.substring(i), 15)
+        }
+        val ranked = cands.entries.sortedByDescending { it.value }
+        val top = ranked.firstOrNull() ?: return null
+        val second = ranked.getOrNull(1)
+        if (second != null && top.value - second.value < 5) return null   // مرشحان متقاربان: لا نخمّن
+        val fixed = top.key
+        return if (typed[0].isUpperCase()) fixed.replaceFirstChar { it.uppercaseChar() } else fixed
     }
 
     /** أفضل تصحيح لكلمة غير معروفة (فرق حرف واحد)، أو null إذا ماكو مرشح واضح */
@@ -126,6 +254,7 @@ object Words {
         val remove = map.entries.filter { it.value > 1 && it.key !in keep }.map { it.key }
         remove.forEach { map.remove(it) }
         keep.forEach { if ((map[it] ?: 0) <= 1) map[it] = 3 }
+        rebuildNorm()
         save(c, force = true)
     }
 

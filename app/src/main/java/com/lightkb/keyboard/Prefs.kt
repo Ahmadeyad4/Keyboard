@@ -115,6 +115,10 @@ object Prefs {
     /** التصحيح التلقائي عند المسافة/الترقيم (طافي افتراضياً حتى ما يغيّر كلماتك بدون ما تنتبه) */
     fun autocorrect(c: Context) = getB(c, "autocorrect_v2", false)
     fun setAutocorrect(c: Context, v: Boolean) = putB(c, "autocorrect_v2", v)
+    /** التصحيح الذكي مثل سامسونغ/Gboard: يخمّن الحرف المقصود من الكلمة إذا نزل الإصبع على جاره،
+     *  ويمنع المسافة المزدوجة. شغّال افتراضياً، ويظهر زر تراجع إذا غيّر شيئاً. */
+    fun smartFix(c: Context) = getB(c, "smart_fix_v1", true)
+    fun setSmartFix(c: Context, v: Boolean) = putB(c, "smart_fix_v1", v)
     /** عرض الأزرار كنسبة: 80 أضيق – 120 أعرض (100 = الطبيعي) */
     fun keyWidthPct(c: Context) = getI(c, "key_width_pct", 100, 80, 120)
     fun setKeyWidthPct(c: Context, v: Int) = putI(c, "key_width_pct", v, 80, 120)

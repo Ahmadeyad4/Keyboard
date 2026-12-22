@@ -109,7 +109,7 @@ class SettingsPage(
             "الثيم" to LOOK, "صورة الخلفية" to LOOK, "نوع الخط" to LOOK, "لون الاقتراحات" to LOOK, "لون الزر المضغوط" to LOOK, "لون Shift" to LOOK, "لون حدود الأزرار" to LOOK, "ظل الأزرار" to LOOK, "شفافية الأزرار" to LOOK, "شفافية خلفية الكيبورد" to LOOK, "لون التفعيل" to LOOK, "لون الإطفاء" to LOOK, "لون تمييز الإعدادات" to LOOK,
             "ارتفاع الكيبورد" to SIZE, "ارتفاع الكيبورد أفقي" to SIZE, "عرض الكيبورد" to SIZE, "محاذاة الكيبورد" to SIZE, "عرض الأزرار" to SIZE, "المسافة بين الأزرار" to SIZE, "استدارة الأزرار" to SIZE, "سمك حدود الأزرار" to SIZE, "حجم الحروف" to SIZE, "حجم الحروف البديلة" to SIZE, "حجم الإيموجي" to SIZE,
             "صف الأرقام" to KEYS, "شكل الأرقام العربية" to KEYS, "مفتاح الإيموجي" to KEYS, "الحرف البديل الصغير" to KEYS, "لون الحرف البديل" to KEYS, "الحروف البديلة" to KEYS, "الضغط المطوّل ومدته" to KEYS,
-            "اقتراح الكلمات" to TYPING, "التصحيح التلقائي" to TYPING, "الكتابة بالتمرير" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING, "سرعة تكرار الحذف" to TYPING, "معاينة الحرف" to TYPING, "معايرة اللمس" to TYPING, "أزرار كبيرة" to SIZE, "الكتابة الصوتية" to TYPING, "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
+            "اقتراح الكلمات" to TYPING, "التصحيح التلقائي" to TYPING, "التصحيح الذكي" to TYPING, "الكتابة بالتمرير" to TYPING, "حرف كبير تلقائياً" to TYPING, "نقطة بمسافتين" to TYPING, "سرعة تكرار الحذف" to TYPING, "معاينة الحرف" to TYPING, "معايرة اللمس" to TYPING, "أزرار كبيرة" to SIZE, "الكتابة الصوتية" to TYPING, "القاموس الشخصي" to TYPING, "الاختصارات" to TYPING,
             "الحافظة" to CLIP, "مدة الاحتفاظ بالحافظة" to CLIP, "حفظ صور الحافظة" to CLIP, "بقاء الحافظة مفتوحة بعد اللصق" to CLIP, "بقاء الكيبورد مفتوحاً بعد الإرسال" to CLIP,
             "لغات الكتابة" to LANGS, "تبديل اللغة" to LANGS,
             "الاهتزاز" to SOUND, "صوت الضغط" to SOUND,
@@ -512,6 +512,9 @@ class SettingsPage(
         }
         switchRow(card, "التصحيح التلقائي", "يصحح الكلمة عند المسافة، ويظهر زر تراجع", Prefs.autocorrect(act)) {
             Prefs.setAutocorrect(act, it)
+        }
+        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّنه من الكلمة عند المسافة، ويمنع المسافة المزدوجة — ويظهر زر تراجع إذا غيّر شيئاً", Prefs.smartFix(act)) {
+            Prefs.setSmartFix(act, it)
         }
         choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
             { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) })
