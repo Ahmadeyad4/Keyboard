@@ -190,7 +190,7 @@ class SettingsPage(
     /** شريط قيمة بين lo و hi. emoji=true: المعاينة تعرض الإيموجي أثناء السحب */
     private fun sliderRow(
         card: LinearLayout, title: String, lo: Int, hi: Int, cur: Int,
-        fmt: (Int) -> String, emoji: Boolean = false, set: (Int) -> Unit
+        fmt: (Int) -> String, emoji: Boolean = false, sub: String? = null, set: (Int) -> Unit
     ) {
         val box = LinearLayout(act).apply {
             orientation = VERTICAL
@@ -222,6 +222,10 @@ class SettingsPage(
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         box.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
+        if (sub != null) box.addView(TextView(act).apply {
+            text = sub; textSize = 13f; setTextColor(c.accent)
+            setPadding(0, act.dp(2), 0, 0)
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
         box.addView(sb, LinearLayout.LayoutParams(MATCH, WRAP))
         ui.add(card, box)
     }
@@ -426,6 +430,79 @@ class SettingsPage(
             .show()
     }
 
+    /** هل قياسات «أزرار كبيرة» مطبّقة حالياً؟ */
+    private fun bigKeysOn(): Boolean =
+        kotlin.math.abs(Prefs.scale(act) - 1.2f) < 0.001f &&
+            kotlin.math.abs(Prefs.landscapeScale(act) - 1.0f) < 0.001f &&
+            Prefs.keyWidthPct(act) == 115 &&
+            kotlin.math.abs(Prefs.font(act) - 1.15f) < 0.001f &&
+            Prefs.keyGap(act) == 2 && !Prefs.numRow(act) && Prefs.keyPreview(act)
+
+    /**
+     * «أزرار كبيرة» ما تتفعّل فوراً: أول شي يطلع شرح شنو راح يتغيّر، والمستخدم يختار.
+     * قبل التطبيق تنحفظ قياساته الحالية حتى الإلغاء يرجّعها مثل ما كانت.
+     */
+    private fun bigKeysDialog() {
+        val on = bigKeysOn()
+        val msg = buildString {
+            if (on) append("هاي القياسات مفعّلة حالياً:\n\n")
+            append("• ارتفاع الكيبورد يصير 120% (وبالوضع الأفقي 100%)\n")
+            append("• عرض الأزرار 115% وحجم الحروف 115%\n")
+            append("• المسافة بين الأزرار تصغر حتى تكبر الأزرار نفسها\n")
+            append("• صف الأرقام ينطفي\n")
+            append("• معاينة الحرف فوق الإصبع تشتغل\n\n")
+            append(if (on) "إذا لغيتها ترجع قياساتك اللي كانت قبل تفعيلها."
+                   else "قياساتك الحالية تنحفظ، وتكدر تلغيها بأي وقت وترجع مثل ما كانت.")
+        }
+        val b = AlertDialog.Builder(act, dialogTheme())
+            .setTitle("أزرار كبيرة (للأصابع الكبيرة)")
+            .setMessage(msg)
+        if (on) {
+            b.setPositiveButton("إلغاء الأزرار الكبيرة") { _, _ ->
+                val sp = Prefs.sp(act)
+                if (sp.getBoolean("big_prev_saved", false)) {
+                    Prefs.setScale(act, sp.getFloat("big_prev_scale", 1f))
+                    Prefs.setLandscapeScale(act, sp.getFloat("big_prev_landscape", 0.85f))
+                    Prefs.setKeyWidthPct(act, sp.getInt("big_prev_width", 100))
+                    Prefs.setFont(act, sp.getFloat("big_prev_font", 1f))
+                    Prefs.setKeyGap(act, sp.getInt("big_prev_gap", 3))
+                    Prefs.setNumRow(act, sp.getBoolean("big_prev_numrow", false))
+                    Prefs.setKeyPreview(act, sp.getBoolean("big_prev_preview", true))
+                } else {
+                    // مفعّلة من نسخة قديمة بدون قياسات محفوظة: نرجع للافتراضي
+                    Prefs.setScale(act, 1f); Prefs.setLandscapeScale(act, 0.85f)
+                    Prefs.setKeyWidthPct(act, 100); Prefs.setFont(act, 1f)
+                    Prefs.setKeyGap(act, 3); Prefs.setNumRow(act, false)
+                    Prefs.setKeyPreview(act, true)
+                }
+                Toast.makeText(act, "انلغت الأزرار الكبيرة ورجعت قياساتك", Toast.LENGTH_SHORT).show()
+                onChange(false); onRebuild()
+            }
+            b.setNegativeButton("إبقائها", null)
+        } else {
+            b.setPositiveButton("تطبيق") { _, _ ->
+                Prefs.sp(act).edit()
+                    .putBoolean("big_prev_saved", true)
+                    .putFloat("big_prev_scale", Prefs.scale(act))
+                    .putFloat("big_prev_landscape", Prefs.landscapeScale(act))
+                    .putInt("big_prev_width", Prefs.keyWidthPct(act))
+                    .putFloat("big_prev_font", Prefs.font(act))
+                    .putInt("big_prev_gap", Prefs.keyGap(act))
+                    .putBoolean("big_prev_numrow", Prefs.numRow(act))
+                    .putBoolean("big_prev_preview", Prefs.keyPreview(act))
+                    .apply()
+                Prefs.setScale(act, 1.2f); Prefs.setLandscapeScale(act, 1.0f)
+                Prefs.setKeyWidthPct(act, 115); Prefs.setFont(act, 1.15f)
+                Prefs.setKeyGap(act, 2); Prefs.setNumRow(act, false)
+                Prefs.setKeyPreview(act, true)
+                Toast.makeText(act, "تفعّلت الأزرار الكبيرة", Toast.LENGTH_SHORT).show()
+                onChange(false); onRebuild()
+            }
+            b.setNegativeButton("إلغاء", null)
+        }
+        b.show()
+    }
+
     // ------------------------------------------------------------ الأبعاد
 
     private fun dimensions() {
@@ -438,12 +515,9 @@ class SettingsPage(
         }
         val bigCard = ui.card()
         ui.add(bigCard, ui.row("أزرار كبيرة (للأصابع الكبيرة)",
-            "ارتفاع وعرض وحروف أكبر وبدون صف أرقام — ضغطة وحدة", ui.chevron()) {
-            Prefs.setScale(act, 1.2f); Prefs.setLandscapeScale(act, 1.0f)
-            Prefs.setKeyWidthPct(act, 115); Prefs.setFont(act, 1.15f)
-            Prefs.setKeyGap(act, 2); Prefs.setNumRow(act, false)
-            Prefs.setKeyPreview(act, true)
-            onChange(false); onRebuild()
+            if (bigKeysOn()) "مفعّلة حالياً — اضغط للشرح أو الإلغاء"
+            else "اضغط حتى تشوف شنو راح يتغيّر قبل التطبيق", ui.chevron()) {
+            bigKeysDialog()
         }.view)
         addView(bigCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
         val card = ui.card()
@@ -504,8 +578,10 @@ class SettingsPage(
         switchRow(card, "معاينة الحرف فوق الإصبع", "فقاعة كبيرة تبين الحرف قبل ما ترفع إصبعك، وتقدر تنزلق للصح", Prefs.keyPreview(act)) {
             Prefs.setKeyPreview(act, it)
         }
-        sliderRow(card, "معايرة اللمس يمين/يسار", -12, 12, Prefs.touchOffsetX(act), { "$it dp" }) { Prefs.setTouchOffsetX(act, it) }
-        sliderRow(card, "معايرة اللمس فوق/تحت", -12, 12, Prefs.touchOffsetY(act), { "$it dp" }) { Prefs.setTouchOffsetY(act, it) }
+        sliderRow(card, "معايرة اللمس يمين/يسار", -12, 12, Prefs.touchOffsetX(act), { "$it dp" },
+            sub = "يزحّف نقطة اللمس يمين ويسار. إذا دائماً ينضغط الحرف اللي يسار قصدك زوّد بالموجب، والعكس بالسالب. إذا أخطاءك مرة يمين ومرة يسار خلّيه 0") { Prefs.setTouchOffsetX(act, it) }
+        sliderRow(card, "معايرة اللمس فوق/تحت", -12, 12, Prefs.touchOffsetY(act), { "$it dp" },
+            sub = "يزحّف نقطة اللمس فوق وتحت. إذا دائماً ينضغط حرف الصف اللي فوق قصدك زوّد بالموجب، وإذا اللي تحت بالسالب. إذا ما عندك انحراف ثابت خلّيه 0") { Prefs.setTouchOffsetY(act, it) }
         sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }) { Prefs.setDeleteRepeatMs(act, it) }
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)
