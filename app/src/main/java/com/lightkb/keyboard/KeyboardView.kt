@@ -44,6 +44,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onEdit() {}                   // لوحة تحرير النص
         fun onStickers() {}               // لوحة الملصقات
         fun onGlide(path: List<String>) {} // كتابة بالتمرير: الحروف اللي مر عليها الإصبع
+        fun onReview() {}              // مراجعة آخر جملة قبل الإرسال
         fun onToolbarEdit() {}            // زر ⋯ بشريط الأدوات: إضافة/إخفاء الأدوات
         fun onPickEmoji(e: String) { onText(e) }   // اقتراح إيموجي من شريط الكلمات
     }
@@ -61,7 +62,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         const val WORD = -20   // اقتراحات الكلمات: -20، -21، -22
         const val TRANSLATE = -18; const val TPICK = -19
         const val VOICE = -23; const val EDIT = -24; const val STICKER = -25
-        const val MORE = -26; const val TOGGLE = -27
+        const val MORE = -26; const val TOGGLE = -27; const val REVIEW = -28
         const val EMO = -30    // اقتراحات الإيموجي: -30، -31، -32
         const val TLANG = -50   // أزرار لغات الترجمة: TLANG - رقم اللغة
         val TR_LANGS = listOf(
@@ -786,8 +787,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     // ---------- الضغط المطوّل ----------
     private fun altsFor(k: Key): List<String> {
         if (k.code != 0) return emptyList()
-        // الأرقام: الضغط المطوّل يعطي اللغة الثانية دائماً (بصفحة الحروف وصفحة الرموز)
-        Layouts.otherDigit(k.label)?.let { return listOf(it) }
+        // الأرقام: الضغط المطوّل يعطي اللغة الثانية أولاً، وبعدها عمليات الحاسبة و =
+        Layouts.otherDigit(k.label)?.let { return listOf(it, "+", "-", "×", "÷", "=") }
         if (mode != 0 || !lpEnabled) return emptyList()
         val s = Prefs.alts(context, lang, k.label)
         val up = lang.hasCase && shift > 0
@@ -1585,6 +1586,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             STICKER -> l.onStickers()
             SETTINGS -> l.onSettings()
             CLIP -> l.onClipboard()
+            REVIEW -> l.onReview()
             else -> if (k.code <= CAT) jumpTo(CAT - k.code)
                     else if (k.code <= TLANG && k.code > TLANG - TR_LANGS.size) {
                         Prefs.sp(context).edit().putString("tr_to", TR_LANGS[TLANG - k.code].first).apply()

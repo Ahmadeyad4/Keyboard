@@ -17,6 +17,7 @@ object ToolbarItems {
         Item("clip", "📋", "الحافظة", KeyboardView.CLIP, 1f, true),
         Item("edit", "تحرير", "تحرير النص", KeyboardView.EDIT, 1.2f, true),
         Item("emoji", "😊", "الإيموجي", KeyboardView.EMOJI, 1f, false),
+        Item("review", "✓", "مراجعة قبل الإرسال", KeyboardView.REVIEW, 1f, true),
         Item("settings", "⚙", "الإعدادات", KeyboardView.SETTINGS, 1f, true)
     )
 

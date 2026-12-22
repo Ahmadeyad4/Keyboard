@@ -121,7 +121,8 @@ object Words {
 
     // ---------- الاختصارات: كل سطر "اختصار=النص" ----------
     fun shortcuts(c: Context): String =
-        Prefs.sp(c).getString("shortcuts", null) ?: "سع=السلام عليكم ورحمة الله"
+        Prefs.sp(c).getString("shortcuts", null)
+            ?: "سع=السلام عليكم ورحمة الله\nتاريخ={التاريخ}\nوقت={الوقت}"
 
     private var shortcutsRaw: String? = null
     private var shortcutsParsed: List<Pair<String, String>> = emptyList()
@@ -135,7 +136,24 @@ object Words {
                 if (parts.size == 2 && parts[1].isNotBlank()) parts[0].trim() to parts[1].trim() else null
             }.toList()
         }
-        return shortcutsParsed.firstOrNull { it.first == typed }?.second
+        val rawText = shortcutsParsed.firstOrNull { it.first == typed }?.second ?: return null
+        return expandShortcutVars(rawText)
+    }
+
+    /** متغيرات الاختصارات: {التاريخ} {الوقت} {اليوم} تتحول لقيمتها الحالية وقت الكتابة */
+    private fun expandShortcutVars(text: String): String {
+        if ('{' !in text) return text
+        val now = java.util.Date()
+        val ar = java.util.Locale("ar")
+        fun fmt(pat: String) = java.text.SimpleDateFormat(pat, ar).format(now)
+        return text
+            .replace("{التاريخ}", fmt("yyyy/MM/dd"))
+            .replace("{date}", fmt("yyyy/MM/dd"))
+            .replace("{الوقت}", fmt("hh:mm a"))
+            .replace("{time}", fmt("hh:mm a"))
+            .replace("{اليوم}", fmt("EEEE"))
+            .replace("{day}", fmt("EEEE"))
+            .replace("{التاريخ والوقت}", fmt("EEEE yyyy/MM/dd hh:mm a"))
     }
 
     fun learn(c: Context, w: String, force: Boolean = false) {
@@ -356,11 +374,55 @@ object Words {
             for (ch in adj) add(typed.substring(0, i) + ch + typed.substring(i), 15)
         }
         val ranked = cands.entries.sortedByDescending { it.value }
-        val top = ranked.firstOrNull() ?: return null
+        val top = ranked.firstOrNull()
         val second = ranked.getOrNull(1)
-        if (second != null && top.value - second.value < 5) return null   // مرشحان متقاربان: لا نخمّن
-        val fixed = top.key
-        return if (typed[0].isUpperCase()) fixed.replaceFirstChar { it.uppercaseChar() } else fixed
+        if (top != null && (second == null || top.value - second.value >= 5)) {
+            val fixed = top.key
+            return if (typed[0].isUpperCase()) fixed.replaceFirstChar { it.uppercaseChar() } else fixed
+        }
+        // خطآن جاران بنفس الكلمة (إصبعان انحرفا): نمسح القاموس عن كلمة بنفس الطول
+        // تختلف بحرفين، وكل حرف مضغوط جار الحرف الصح
+        if (typed.length >= 5) {
+            val two = HashMap<String, Int>()
+            val bases = ArrayList<Pair<String, String>>()   // سابقة to أصل الكلمة
+            bases += "" to typed
+            for (pre in PREFIXES) if (typed.startsWith(pre) && typed.length - pre.length >= 4)
+                bases += pre to typed.substring(pre.length)
+            for ((pre, baseWord) in bases) {
+                val nb = norm(baseWord)
+                for ((word, nw, freq) in sortedWords()) {
+                    if (nw.length != nb.length || freq < 2) continue
+                    var diffs = 0; var ok = true
+                    for (i in nb.indices) if (nb[i] != nw[i]) {
+                        diffs++
+                        if (diffs > 2 || nw[i] !in neighbors(baseWord[i])) { ok = false; break }
+                    }
+                    if (ok && diffs == 2) {
+                        val cand = pre + word
+                        val score = freq * 10 - pre.length * 5
+                        if (score > (two[cand] ?: -99)) two[cand] = score
+                    }
+                }
+            }
+            val tr = two.entries.sortedByDescending { it.value }
+            val tTop = tr.firstOrNull()
+            if (tTop != null && (tr.getOrNull(1) == null || tTop.value - tr[1].value >= 10))
+                return if (typed[0].isUpperCase()) tTop.key.replaceFirstChar { it.uppercaseChar() } else tTop.key
+        }
+        // كلمتان ملزوقات بدون مسافة: نفصلها إذا الجزأين كلمات معروفة بوضوح
+        if (typed.length >= 6) {
+            var bestSplit: String? = null; var bestScore = -99; var secondScore = -99
+            for (i in 2..typed.length - 2) {
+                val a = typed.substring(0, i); val b = typed.substring(i)
+                val sa = knownScore(a); val sb = knownScore(b)
+                if (sa < 15 || sb < 15) continue
+                val score = minOf(sa, sb) * 2 + sa + sb
+                if (score > bestScore) { secondScore = bestScore; bestScore = score; bestSplit = "$a $b" }
+                else if (score > secondScore) secondScore = score
+            }
+            if (bestSplit != null && bestScore - secondScore >= 10) return bestSplit
+        }
+        return null
     }
 
     /** أفضل تصحيح لكلمة غير معروفة (فرق حرف واحد)، أو null إذا ماكو مرشح واضح */

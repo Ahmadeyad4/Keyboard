@@ -58,6 +58,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var delRun = ""          // آخر شي انمسح
     private var delAt = 0L
     private var canUndo = false      // يطلع زر التراجع بعد مسح كلمة
+    private var reviewItems: List<Pair<String, String>> = emptyList()  // مراجعة: كلمة مشبوهة to تصحيحها
+    private var calcLabel = ""       // نتيجة الحاسبة المعروضة بالاقتراحات
+    private var calcValue = ""
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
@@ -155,20 +158,18 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onText(s: String) {
         val ic = currentInputConnection ?: return
         forgetDeleted()
+        reviewItems = emptyList()
         glideAlts = emptyList(); glideWord = ""
         if (s.length == 1 && !Words.isWordChar(s[0])) {
             // التصحيح الذكي (مثل سامسونغ) والتصحيح التلقائي: كلمة غير معروفة ومرشح واضح واحد
             val typedWord = currentWord()
-            if ((Prefs.smartFix(this) || Prefs.autocorrect(this)) && !isPassword() &&
+            // التصحيح الذكي ما يبدّل وحده: يعرض تصحيحه بشريط الاقتراحات والمستخدم يضغطه إذا اقتنع.
+            // التبديل التلقائي بس للتصحيح التلقائي القديم إذا المستخدم مشغّله بنفسه.
+            if (Prefs.autocorrect(this) && !isPassword() &&
                 Words.shortcut(this, typedWord) == null) {
                 val typed = typedWord
-                val fixed = when {
-                    Prefs.smartFix(this) -> Words.smartFix(this, typed)
-                        ?: if (Prefs.autocorrect(this)) Words.correction(this, typed) else null
-                    typed.length >= 3 && (typed.first().isLowerCase() ||
-                        typed.any { it.code in 0x0600..0x06FF }) -> Words.correction(this, typed)
-                    else -> null
-                }
+                val fixed = if (typed.length >= 3 && (typed.first().isLowerCase() ||
+                        typed.any { it.code in 0x0600..0x06FF })) Words.correction(this, typed) else null
                 if (fixed != null && fixed != typed) {
                     ic.beginBatchEdit()
                     ic.deleteSurroundingText(typed.length, 0)
@@ -277,10 +278,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun wordBar(selecting: Boolean, cur: String = currentWord()): List<String> {
         if (canUndo) return listOf(undoLabel)
         if (selecting || isPassword()) return emptyList()
+        if (reviewItems.isNotEmpty()) return reviewItems.take(3).map { "${it.first}: ${it.second}" }
         if (glideAlts.isNotEmpty()) return glideAlts
         if (!Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
         val w = cur
         if (w.isEmpty()) {
+            calcSuggestion()?.let { return listOf(it) }
             // اقتراح الكلمة التالية، وقبلها تكملة عبارة متكررة إذا موجودة
             val prevWords = previousWords(3)
             val prev = prevWords.lastOrNull() ?: return emptyList()
@@ -290,8 +293,148 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             return (listOf(phrase) + next.filter { it != phrase.substringBefore(' ') }).take(3)
         }
         val list = Words.suggest(this, w)
-        val short = Words.shortcut(this, w) ?: return list
-        return (listOf(short) + list).take(3)
+        val short = Words.shortcut(this, w)
+        if (short != null) return (listOf(short) + list).take(3)
+        // التصحيح الذكي اقتراح أول بالشريط: يضغطه المستخدم إذا اقتنع، وما يتبدل شي وحده
+        if (Prefs.smartFix(this)) {
+            val fix = Words.smartFix(this, w)
+            if (fix != null && fix != w) return (listOf(fix) + list.filter { it != fix }).take(3)
+        }
+        return list
+    }
+
+    // ---------- الحاسبة: اكتب 5+3= والنتيجة تطلع بالاقتراحات، اضغطها تنضاف ----------
+
+    private fun calcSuggestion(): String? {
+        val before = currentInputConnection?.getTextBeforeCursor(60, 0)?.toString() ?: return null
+        if (!before.endsWith("=")) { calcLabel = ""; return null }
+        val expr = before.dropLast(1).takeLastWhile { it.isDigit() || it in "+-×÷*/.() " || it in '٠'..'٩' }.trim()
+        if (expr.length < 3 || expr.none { it in "+-×÷*/" }) { calcLabel = ""; return null }
+        val v = evalExpr(expr) ?: run { calcLabel = ""; return null }
+        calcValue = if (v == v.toLong().toDouble() && kotlin.math.abs(v) < 1e15) v.toLong().toString()
+            else String.format(java.util.Locale.US, "%.6f", v).trimEnd('0').trimEnd('.')
+        calcLabel = "=$calcValue"
+        return calcLabel
+    }
+
+    private fun evalExpr(src: String): Double? {
+        val t = src.map { ch ->
+            when (ch) {
+                in '٠'..'٩' -> ('0' + (ch - '٠'))
+                '×' -> '*'; '÷' -> '/'; else -> ch
+            }
+        }.joinToString("").replace(" ", "")
+        // تحويل لصيغة لاحقة (shunting-yard) ثم حسابها
+        val out = ArrayList<Any>(); val ops = ArrayList<Char>()
+        fun prec(c: Char) = if (c == '+' || c == '-') 1 else 2
+        var i = 0; var expectNum = true
+        while (i < t.length) {
+            val ch = t[i]
+            when {
+                ch.isDigit() || ch == '.' -> {
+                    if (!expectNum) return null
+                    var j = i
+                    while (j < t.length && (t[j].isDigit() || t[j] == '.')) j++
+                    out += t.substring(i, j).toDoubleOrNull() ?: return null
+                    i = j; expectNum = false
+                }
+                ch == '(' -> { if (!expectNum) return null; ops += ch; i++ }
+                ch == ')' -> {
+                    if (expectNum) return null
+                    while (ops.isNotEmpty() && ops.last() != '(') out += ops.removeAt(ops.lastIndex)
+                    if (ops.isEmpty()) return null
+                    ops.removeAt(ops.lastIndex); i++; expectNum = false
+                }
+                ch in "+-*/" -> {
+                    if (expectNum) {   // إشارة سالبة/موجبة بأول العدد
+                        if (ch == '-') out += 0.0 else if (ch != '+') return null
+                        if (ch == '-') { ops += '-'; }
+                        i++; continue
+                    }
+                    while (ops.isNotEmpty() && ops.last() != '(' && prec(ops.last()) >= prec(ch))
+                        out += ops.removeAt(ops.lastIndex)
+                    ops += ch; i++; expectNum = true
+                }
+                else -> return null
+            }
+        }
+        if (expectNum) return null
+        while (ops.isNotEmpty()) {
+            val op = ops.removeAt(ops.lastIndex)
+            if (op == '(') return null
+            out += op
+        }
+        val stack = ArrayList<Double>()
+        for (tok in out) {
+            if (tok is Double) stack += tok
+            else {
+                if (stack.size < 2) return null
+                val b = stack.removeAt(stack.lastIndex); val a = stack.removeAt(stack.lastIndex)
+                stack += when (tok) {
+                    '+' -> a + b; '-' -> a - b; '*' -> a * b
+                    else -> { if (b == 0.0) return null; a / b }
+                }
+            }
+        }
+        val v = stack.singleOrNull() ?: return null
+        return if (v.isFinite()) v else null
+    }
+
+    // ---------- مراجعة قبل الإرسال: تفحص آخر جملة وتعرض المشبوه وتصحيحه بالشريط ----------
+
+    override fun onReview() {
+        reviewItems = scanReview()
+        if (reviewItems.isEmpty()) toast("راجعت آخر جملة: ما لقيت أخطاء واضحة ✓")
+        else toast("لقيت ${reviewItems.size} كلمة مشبوهة — اضغط التصحيح بالشريط إذا اقتنعت")
+        kv.setBar(wordBar(false), emojiBar(false))
+    }
+
+    private fun scanReview(): List<Pair<String, String>> {
+        if (isPassword() || !Prefs.smartFix(this)) return emptyList()
+        val before = currentInputConnection?.getTextBeforeCursor(300, 0)?.toString() ?: return emptyList()
+        val sentence = before.takeLastWhile { it !in ".؟!\n" }
+        val out = ArrayList<Pair<String, String>>()
+        var i = 0
+        while (i < sentence.length) {
+            if (!Words.isWordChar(sentence[i])) { i++; continue }
+            var j = i
+            while (j < sentence.length && Words.isWordChar(sentence[j])) j++
+            val word = sentence.substring(i, j)
+            if (word.length >= 4 && Words.shortcut(this, word) == null) {
+                val fix = Words.smartFix(this, word)
+                if (fix != null && fix != word && out.none { it.first == word }) out += word to fix
+            }
+            i = j
+        }
+        return out
+    }
+
+    private fun applyReview(label: String): Boolean {
+        val item = reviewItems.firstOrNull { "${it.first}: ${it.second}" == label } ?: return false
+        val ic = currentInputConnection ?: return true
+        val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return true
+        // آخر ظهور للكلمة المشبوهة ككلمة كاملة قبل المؤشر
+        var idx = before.lastIndexOf(item.first)
+        while (idx >= 0) {
+            val leftOk = idx == 0 || !Words.isWordChar(before[idx - 1])
+            val right = idx + item.first.length
+            val rightOk = right >= before.length || !Words.isWordChar(before[right])
+            if (leftOk && rightOk) break
+            idx = if (idx == 0) -1 else before.lastIndexOf(item.first, idx - 1)
+        }
+        if (idx >= 0) {
+            val segment = before.substring(idx)
+            val suffix = segment.substring(item.first.length)
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(segment.length, 0)
+            ic.commitText(item.second + suffix, 1)
+            ic.endBatchEdit()
+            Words.learn(this, item.second.substringBefore(' '))
+            recordCalShift(item.first, item.second)
+        }
+        reviewItems = scanReview()
+        kv.setBar(wordBar(false), emojiBar(false))
+        return true
     }
 
     /** اقتراح إيموجي للكلمة اللي تكتبها (أو اللي كتبتها توّ وبعدها مسافة) */
@@ -334,6 +477,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             return
         }
         forgetDeleted()
+        if (w == calcLabel && calcValue.isNotEmpty()) {
+            ic.commitText(calcValue, 1)
+            calcLabel = ""; calcValue = ""
+            return
+        }
+        if (reviewItems.isNotEmpty() && applyReview(w)) return
         // بديل من بدائل التمرير: نستبدل الكلمة اللي انكتبت بالتمرير
         if (glideWord.isNotEmpty() && w in glideAlts) {
             ic.beginBatchEdit()
@@ -347,9 +496,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         glideAlts = emptyList(); glideWord = ""
         val prev = previousWord()
-        val prevWords = previousWords(3, currentWord())
+        val typedNow = currentWord()
+        // ضغط اقتراح التصحيح = اقتنع بيه: نسجّل اتجاه انحرافه لمعايرة مقترحة أدق
+        if (typedNow.isNotEmpty() && w == Words.smartFix(this, typedNow)) recordCalShift(typedNow, w)
+        val prevWords = previousWords(3, typedNow)
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(currentWord().length, 0)
+        ic.deleteSurroundingText(typedNow.length, 0)
         ic.commitText("$w ", 1)
         ic.endBatchEdit()
         if (' ' in w) {

@@ -612,7 +612,7 @@ class SettingsPage(
         switchRow(card, "التصحيح التلقائي", "يصحح الكلمة عند المسافة، ويظهر زر تراجع", Prefs.autocorrect(act)) {
             Prefs.setAutocorrect(act, it)
         }
-        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّنه من الكلمة عند المسافة، ويمنع المسافة المزدوجة — ويظهر زر تراجع إذا غيّر شيئاً", Prefs.smartFix(act)) {
+        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّن الكلمة ويعرض تصحيحها بشريط الاقتراحات فوق — ما يبدّل شي وحده، تضغط التصحيح إذا اقتنعت. ويمنع المسافة المزدوجة", Prefs.smartFix(act)) {
             Prefs.setSmartFix(act, it)
         }
         switchRow(card, "إكمال العبارات المتكررة",
@@ -636,7 +636,7 @@ class SettingsPage(
                 .setNegativeButton("إلغاء", null)
                 .show()
         }.view)
-        ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل", ui.chevron()) {
+        ui.add(card, ui.row("تعديل الاختصارات", "اختصار يتحول إلى نص كامل. اكتب {التاريخ} أو {الوقت} أو {اليوم} بالنص وتتحول لقيمتها الحالية", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
                 setText(Words.shortcuts(act)); minLines = 4; gravity = Gravity.TOP
             }
@@ -935,7 +935,7 @@ class SettingsPage(
             append("• اقتراحات الكلمات: ${ms(suggestUs)} مللي ثانية\n")
             append("• اقتراح الكلمة التالية: ${ms(nextUs)} مللي ثانية\n")
             append("• اقتراح الإيموجي: ${ms(emojiUs)} مللي ثانية\n")
-            append("• التصحيح الذكي (عند المسافة بس): ${ms(smartUs)} مللي ثانية")
+            append("• اقتراح التصحيح الذكي: ${ms(smartUs)} مللي ثانية")
         }
         AlertDialog.Builder(act, dialogTheme())
             .setTitle("فحص سرعة الاستجابة")
