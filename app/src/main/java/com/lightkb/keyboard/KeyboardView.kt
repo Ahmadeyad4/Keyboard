@@ -107,7 +107,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val dragStart = Runnable {
         val k = pressed
         if (k != null && isTool(k) && !searching) {
-            dragId = toolId(k); dragX = touchX; pressed = null
+            dragId = toolId(k); dragX = touchX
+            pointers[primaryId] = null; committedIds += primaryId; refreshPressed()
             hd.removeCallbacks(longPress)
             Feedback.tap(this); invalidate()
         }
@@ -133,7 +134,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     fun setBar(w: List<String>, e: List<String>) {
         if (w == words && e == emojis) return
         words = w; emojis = e; forceTools = false
-        if (!searching && mode == 0) { build(); if (width > 0) layoutKeys(width.toFloat()); requestLayout(); invalidate() }
+        if (!searching && mode == 0) {
+            val oldH = totalH
+            build(); if (width > 0) layoutKeys(width.toFloat())
+            // الارتفاع نفسه أغلب الوقت: بدون requestLayout حتى ما يعيد قياس النافذة مع كل حرف
+            if (abs(totalH - oldH) > 1f) requestLayout()
+            invalidate()
+        }
     }
 
     var mode = 0          // 0 حروف، 1 رموز، 2 إيموجي، 3 رموز إضافية
@@ -156,6 +163,44 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private var pressed: Key? = null
 
+    // الكتابة السريعة بإصبعين: كل إصبع له زره، ونزول إصبع جديد يثبّت حرف الإصبع اللي قبله فوراً
+    // (مثل سامسونغ/Gboard) حتى ما تضيع ضغطة ولا يتبدّل ترتيب الحروف من تكتب بسرعة بإبهامين.
+    private val pointers = LinkedHashMap<Int, Key?>()
+    private val committedIds = HashSet<Int>()   // أصابع ثبّتنا حرفها وبعدها على الشاشة: رفعها ما يكتب شي
+    private var primaryId = -1                   // الإصبع الأول: صاحب المسافة/التمرير/الضغط المطوّل
+    private var delId = -1                       // الإصبع اللي ماسك ⌫ ويكرّر الحذف
+    private var lpArmed = false
+    private var armX = 0f
+    private var armY = 0f
+
+    // قيم إعدادات تنقرأ مرة وحدة وتنحفظ، بدل قراءتها من SharedPreferences بكل رسمة وكل حركة إصبع
+    private var fontScale = 1f
+    private var previewOn = true
+    private var touchOffX = 0f
+    private var touchOffY = 0f
+    private var swipeOn = false
+    private var lpDelayMs = 400L
+    private var delRepeatMs = 45L
+    private var sugCol = 0
+    private val hintCache = HashMap<String, String?>()
+    private val bgPaint = Paint()
+
+    private fun refreshTouchPrefs() {
+        fontScale = Prefs.font(context)
+        previewOn = Prefs.keyPreview(context)
+        touchOffX = context.dp(Prefs.touchOffsetX(context)).toFloat()
+        touchOffY = context.dp(Prefs.touchOffsetY(context)).toFloat()
+        swipeOn = Prefs.swipeTyping(context)
+        lpDelayMs = Prefs.longPressDelay(context).toLong()
+        delRepeatMs = Prefs.deleteRepeatMs(context).toLong()
+        sugCol = Prefs.sugColor(context)
+    }
+
+    /** الزر المضغوط المعروض = زر آخر إصبع نزل وبعده ما تثبّت */
+    private fun refreshPressed() {
+        pressed = pointers.values.lastOrNull { it != null }
+    }
+
     // الضغط المطوّل: نافذة البدائل تُرسم فوق الحرف
     private var popupKey: Key? = null
     private var popupAlts: List<String> = emptyList()
@@ -171,7 +216,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private val longPress = Runnable { startPopup() }
     private val settingsHold = Runnable {
         if (pressed?.code == SETTINGS) {
-            pressed = null          // حتى رفع الإصبع ما يفتح اللوحة الصغيرة
+            pointers[primaryId] = null; committedIds += primaryId; refreshPressed()   // حتى رفع الإصبع ما يفتح اللوحة الصغيرة
             Feedback.tap(this)
             invalidate()
             l.onSettingsLong()
@@ -209,6 +254,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private var cellW = 1f
     private var cellH = 1f
     private var gridDrag = false
+    private var gridId = -1
     private var moved = false
     private var downY = 0f
     private var lastY = 0f
@@ -230,7 +276,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private val repeat = object : Runnable {
-        override fun run() { doDelete(); hd.postDelayed(this, Prefs.deleteRepeatMs(context).toLong()) }
+        override fun run() { doDelete(); hd.postDelayed(this, delRepeatMs) }
     }
 
     init { applyTheme(); build() }
@@ -256,6 +302,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     /** يقرأ المظهر من الإعدادات (ألوان، استدارة، مسافات، خط، خلفية) */
     private fun applyTheme() {
+        refreshTouchPrefs()
         val c = context
         colors = Colors(c)
         gap = c.dp(Prefs.keyGap(c)).toFloat()
@@ -290,7 +337,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val sy = (b.height - sh) / 2
         bgSrc.set(sx, sy, sx + sw, sy + sh)
         bgDst.set(0, 0, vw, vh)
-        c.drawBitmap(b, bgSrc, bgDst, Paint().apply { alpha = bgAlpha })
+        bgPaint.alpha = bgAlpha
+        c.drawBitmap(b, bgSrc, bgDst, bgPaint)
     }
 
     fun setSuggestion(item: ClipItem?) {
@@ -346,6 +394,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun build() {
+        refreshTouchPrefs()
+        hintCache.clear()
         lpEnabled = Prefs.longPress(context)
         hintsOn = Prefs.hints(context)
         langMode = Prefs.langMode(context)
@@ -515,7 +565,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     override fun onDraw(c: Canvas) {
         c.drawColor((bgAlpha shl 24) or (colors.bg and 0x00FFFFFF))
         bgBmp?.let { drawBg(c, it) }
-        val fs = Prefs.font(context)
+        val fs = fontScale
         val cat = if (mode == 2) curCat() else -1
         for (row in rows) for (k in row.keys) {
             if (k.label.isEmpty()) continue
@@ -694,6 +744,14 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     private fun hintFor(k: Key): String? {
         if (!hintsOn || k.code != 0) return null
+        val cacheKey = k.label + if (shift > 0) "1" else "0"
+        if (hintCache.containsKey(cacheKey)) return hintCache[cacheKey]
+        val result = computeHint(k)
+        hintCache[cacheKey] = result
+        return result
+    }
+
+    private fun computeHint(k: Key): String? {
         Layouts.otherDigit(k.label)?.let { return it }
         if (!lpEnabled || mode != 0) return null
         val a = Prefs.alts(context, lang, k.label)
@@ -710,13 +768,18 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun armLongPress(k: Key?) {
         hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold)
         hd.removeCallbacks(dragStart)
+        lpArmed = false
+        armX = touchX; armY = touchY
         if (k != null && isTool(k) && !searching) hd.postDelayed(dragStart, 450)
         if (k?.code == SETTINGS) hd.postDelayed(settingsHold, 500)
-        if (k != null && altsFor(k).isNotEmpty())
-            hd.postDelayed(longPress, Prefs.longPressDelay(context).toLong())
+        if (k != null && altsFor(k).isNotEmpty()) {
+            lpArmed = true
+            hd.postDelayed(longPress, lpDelayMs)
+        }
     }
 
     private fun startPopup() {
+        lpArmed = false
         val k = pressed ?: return
         val a = altsFor(k)
         if (a.isEmpty()) return
@@ -764,7 +827,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         keyPaint.color = colors.pressed
         c.drawRoundRect(rect, radius, radius, keyPaint)
         keyPaint.style = Paint.Style.FILL
-        val fs = Prefs.font(context)
+        val fs = fontScale
         textPaint.textSize = minOf(popupRect.height() * 0.45f * fs, popupRect.height() * 0.8f)
         val fm = textPaint.fontMetrics
         for ((i, t) in popupAlts.withIndex()) {
@@ -817,7 +880,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     /** فقاعة كبيرة فوق الإصبع تبين الحرف اللي راح ينكتب، وتقدر تنزلق للحرف الصح قبل ما ترفع إصبعك */
     private fun drawKeyPreview(c: Canvas) {
         val k = pressed ?: return
-        if (!Prefs.keyPreview(context) || k.code != 0 || k.label.length != 1) return
+        if (!previewOn || k.code != 0 || k.label.length != 1) return
         val w = maxOf(k.r.width() * 1.5f, context.dp(54).toFloat())
         val h = context.dp(58).toFloat()
         var left = k.r.centerX() - w / 2
@@ -827,19 +890,286 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         keyPaint.color = if (pressedCol != 0) pressedCol else colors.pressed
         keyPaint.alpha = 255
         c.drawRoundRect(rect, context.dp(14).toFloat(), context.dp(14).toFloat(), keyPaint)
-        val label = if (shift > 0 && mode == 1) k.label.uppercase() else k.label
+        val label = if (mode == 0 && lang.hasCase && shift > 0) k.label.uppercase() else k.label
         textPaint.textSize = h * 0.55f
         textPaint.color = colors.text
         val fm = textPaint.fontMetrics
         c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
     }
 
+    /**
+     * أي زر قصدته اللمسة؟
+     * 1) إذا اللمسة داخل الشكل المرئي للزر (مع عرض الأزرار المعدّل) فهو المقصود،
+     *    وإذا تداخل شكلان نختار الأقرب لمركزه — حتى اللي تشوفه هو اللي تضغطه.
+     * 2) وإلا منطقة اللمس الكاملة (تشمل الفراغات بين الأزرار).
+     * 3) وإلا أقرب زر إذا اللمسة بمنطقة ميتة قريبة (جنب صف الحروف الثاني، أو فوق/تحت الكيبورد بشوي)
+     *    حتى ما يضيع الحرف.
+     */
     private fun hit(x: Float, y: Float): Key? {
-        val ox = x + context.dp(Prefs.touchOffsetX(context))
-        val oy = y + context.dp(Prefs.touchOffsetY(context))
-        for (row in rows) for (k in row.keys)
-            if (k.label.isNotEmpty() && k.r.contains(ox, oy)) return k
-        return null
+        val ox = x + touchOffX
+        val oy = y + touchOffY
+        var visual: Key? = null
+        var visualDist = Float.MAX_VALUE
+        var exact: Key? = null
+        var near: Key? = null
+        var nearDist = context.dp(20).toFloat()
+        for (row in rows) for (k in row.keys) {
+            if (k.label.isEmpty()) continue
+            val expand = k.r.width() * (keyWidthPct - 100) / 200f
+            val vl = maxOf(x0, k.r.left + gap - expand)
+            val vr = minOf(x0 + contentW, k.r.right - gap + expand)
+            if (ox >= vl && ox <= vr && oy >= k.r.top + gap && oy <= k.r.bottom - gap) {
+                val d = abs(ox - k.r.centerX()) + abs(oy - k.r.centerY())
+                if (d < visualDist) { visualDist = d; visual = k }
+            }
+            if (k.r.contains(ox, oy)) exact = k
+            val dx = maxOf(k.r.left - ox, 0f, ox - k.r.right)
+            val dy = maxOf(k.r.top - oy, 0f, oy - k.r.bottom)
+            val d = kotlin.math.hypot(dx, dy)
+            if (d < nearDist) { nearDist = d; near = k }
+        }
+        return visual ?: exact ?: near
+    }
+
+    /**
+     * الانزلاق للتصحيح قبل رفع الإصبع: الزر الحالي يبقى لين تعبر حدوده بمسافة واضحة (3dp)،
+     * حتى الإصبع الكبير ما يقفز بين حرفين على الحد، وبنفس الوقت التصحيح يصير بسرعة.
+     * إذا طلع إصبعك لمنطقة ميتة يبقى الحرف، وما يلغي إلا إذا بعدت هواي (سحب للإلغاء).
+     */
+    private fun slideKey(current: Key?, x: Float, y: Float): Key? {
+        val h = hit(x, y)
+        if (current == null || h === current) return h ?: current
+        val ox = x + touchOffX
+        val oy = y + touchOffY
+        val m = context.dp(3).toFloat()
+        if (ox >= current.r.left - m && ox <= current.r.right + m &&
+            oy >= current.r.top - m && oy <= current.r.bottom + m) return current
+        if (h != null) return h
+        val dx = maxOf(current.r.left - ox, 0f, ox - current.r.right)
+        val dy = maxOf(current.r.top - oy, 0f, oy - current.r.bottom)
+        return if (kotlin.math.hypot(dx, dy) > context.dp(30)) null else current
+    }
+
+    /** من يدخل الإصبع على ⌫ بالانزلاق يبدأ الحذف وتكراره، مثل النزول عليه مباشرة */
+    private fun onKeyEntered(id: Int, k: Key, x: Float) {
+        if (k.code == DEL) {
+            doDelete(); delId = id
+            if (id == primaryId) delX = x
+            hd.removeCallbacks(repeat); hd.postDelayed(repeat, 400)
+        }
+    }
+
+    /**
+     * يثبّت زر إصبع معيّن الآن: عند رفعه، أو عند نزول إصبع ثاني قبله (rollover).
+     * هاي هي حركة الكيبوردات السريعة: ما تنتظر رفع الإصبع الأول حتى تسجّل الثاني.
+     */
+    private fun commitPointer(id: Int) {
+        if (id == primaryId && gliding) {
+            pointers[id] = null; committedIds += id
+            val path = ArrayList(glideKeys)
+            gliding = false; glideKeys.clear(); glidePts.clear()
+            Feedback.tap(this)
+            if (path.size >= 2) l.onGlide(path)
+            refreshPressed(); invalidate(); return
+        }
+        val k = pointers[id] ?: return
+        pointers[id] = null
+        committedIds += id
+        if (id == delId) { hd.removeCallbacks(repeat); delId = -1 }
+        if (id == primaryId) {
+            hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
+            lpArmed = false
+            val pk = popupKey
+            if (pk != null) {
+                val sel = popupSel
+                val alts = popupAlts
+                clearPopup()
+                if (sel >= 0 && sel < alts.size) {
+                    emit(alts[sel])
+                    if (shift == 1) shift = 0
+                } else fire(pk)
+                refreshPressed(); invalidate(); return
+            }
+            glideKeys.clear(); glidePts.clear()
+            if (spaceTrack) {
+                val swiped = spaceSwiped || cursorMode
+                spaceTrack = false; spaceSwiped = false; cursorMode = false
+                hd.removeCallbacks(cursorStart)
+                if (!swiped) fire(k)
+                refreshPressed(); invalidate(); return
+            }
+        }
+        if (k.code != DEL) fire(k)   // الحذف صار وقت النزول/الدخول على ⌫
+        refreshPressed()
+        invalidate()
+    }
+
+    /** نزول إصبع جديد يثبّت أزرار الأصابع اللي قبله فوراً حتى يبقى ترتيب الحروف صحيح */
+    private fun rolloverCommit() {
+        if (!gliding && pointers.values.all { it == null }) return
+        for (id in ArrayList(pointers.keys)) commitPointer(id)
+        refreshPressed()
+    }
+
+    private fun pointerDown(id: Int, x: Float, y: Float) {
+        rolloverCommit()
+        val isPrimary = primaryId == -1
+        if (isPrimary) {
+            primaryId = id
+            touchX = x; touchY = y
+            spaceTrack = false; spaceSwiped = false; cursorMode = false
+            gliding = false; glideKeys.clear(); glidePts.clear()
+            glideStartX = x; glideStartY = y; glideLastX = x; glideLastY = y
+            delX = x
+        }
+        if (dragId != null && !isPrimary) { pointers[id] = null; committedIds += id; return }
+        val k = hit(x, y)
+        pointers[id] = k
+        committedIds.remove(id)
+        if (k != null) {
+            Feedback.tap(this, k.code)
+            onKeyEntered(id, k, x)
+        }
+        if (isPrimary) {
+            armLongPress(k)
+            spaceTrack = k?.code == SPACE; spaceSwiped = false; swipeX = x
+            if (mode == 0 && !searching && swipeOn && k != null && k.code == 0 &&
+                k.label.length == 1 && k.label[0].isLetter())
+                glideKeys += k.label.lowercase()
+            hd.removeCallbacks(cursorStart)
+            if (spaceTrack) hd.postDelayed(cursorStart, 350)
+        }
+        refreshPressed()
+        invalidate()
+    }
+
+    private fun pointerUp(id: Int) {
+        val wasPrimary = id == primaryId
+        if (wasPrimary && dragId != null) {
+            dragId = null
+            pointers.remove(id); committedIds.remove(id)
+            primaryId = pointers.keys.firstOrNull() ?: -1
+            build(); if (width > 0) layoutKeys(width.toFloat())
+            refreshPressed(); invalidate(); return
+        }
+        commitPointer(id)
+        pointers.remove(id); committedIds.remove(id)
+        if (wasPrimary) {
+            primaryId = pointers.keys.firstOrNull() ?: -1
+            spaceTrack = false; spaceSwiped = false; cursorMode = false
+            hd.removeCallbacks(cursorStart)
+            glideKeys.clear(); glidePts.clear(); gliding = false
+        }
+        if (pointers.isEmpty()) { primaryId = -1; delId = -1 }
+        refreshPressed()
+        invalidate()
+    }
+
+    /** حركة إصبع عادية: انزلاق للتصحيح مع اهتزاز خفيف عند تبدّل الحرف حتى تحس بيه */
+    private fun pointerMove(id: Int, x: Float, y: Float) {
+        if (id in committedIds) return
+        val current = pointers[id]
+        if (current == null) {
+            val h = hit(x, y)   // نزل بمنطقة ميتة وانزلق لزر
+            if (h != null) {
+                pointers[id] = h
+                Feedback.tap(this, h.code); onKeyEntered(id, h, x)
+                if (id == primaryId) armLongPress(h)
+                refreshPressed(); invalidate()
+            }
+            return
+        }
+        val h = slideKey(current, x, y)
+        if (h !== current) {
+            pointers[id] = h
+            if (current.code == DEL && delId == id) { hd.removeCallbacks(repeat); delId = -1 }
+            if (h != null) { Feedback.tap(this, h.code); onKeyEntered(id, h, x) }
+            if (id == primaryId) armLongPress(h)
+            refreshPressed(); invalidate()
+        } else if (id == primaryId && lpArmed &&
+            (abs(x - armX) > context.dp(10) || abs(y - armY) > context.dp(10))) {
+            // إصبع يتحرك: نأجّل الضغط المطوّل لين يثبت، حتى ما تفتح البدائل وانت تنزلق للتصحيح
+            armX = x; armY = y
+            hd.removeCallbacks(longPress); hd.postDelayed(longPress, lpDelayMs)
+        }
+        // سحب أداة/فتح إعدادات مطوّلاً: إذا تحرك الإصبع هواي قبل ما يبدأ، نلغيه
+        if (id == primaryId &&
+            (abs(x - glideStartX) > context.dp(14) || abs(y - glideStartY) > context.dp(14))) {
+            hd.removeCallbacks(dragStart); hd.removeCallbacks(settingsHold)
+        }
+    }
+
+    /**
+     * حركات الإصبع الأول الخاصة (تمرير، مؤشر، سحب مسافة، مسح كلمة).
+     * يرجع true إذا استهلك الحركة، وfalse إذا لازم تمر للانزلاق العادي.
+     */
+    private fun primaryMoveSpecial(x: Float, y: Float): Boolean {
+        if (primaryId in committedIds) return false
+        if (glideKeys.isNotEmpty() && !spaceTrack) {
+            val dist = kotlin.math.hypot(x - glideStartX, y - glideStartY)
+            if (!gliding && dist > context.dp(26)) {
+                gliding = true
+                hd.removeCallbacks(longPress); lpArmed = false
+                pointers[primaryId] = null; refreshPressed()
+            }
+            if (gliding) {
+                // نأخذ عينات على الخط بين النقطة السابقة والحالية حتى ما تفوتنا حروف
+                val steps = maxOf(1, (kotlin.math.hypot(x - glideLastX, y - glideLastY) / context.dp(10)).toInt())
+                for (i in 1..steps) {
+                    val sx = glideLastX + (x - glideLastX) * i / steps
+                    val sy = glideLastY + (y - glideLastY) * i / steps
+                    glidePts += sx; glidePts += sy
+                    val k = hit(sx, sy)
+                    if (k != null && k.code == 0 && k.label.length == 1 && k.label[0].isLetter()) {
+                        val letter = k.label.lowercase()
+                        if (glideKeys.lastOrNull() != letter) glideKeys += letter
+                    }
+                }
+                glideLastX = x; glideLastY = y
+                invalidate()
+                return true
+            }
+        }
+        if (cursorMode) {
+            val step = context.dp(12)
+            while (abs(x - cursorX) >= step) {
+                val d = if (x > cursorX) 1 else -1
+                l.onCursor(d); cursorX += d * step
+            }
+            return true
+        }
+        cursorX = x
+        if (spaceTrack) {
+            val dx = x - swipeX
+            val dy = y - glideStartY
+            // سحب أفقي واضح = تبديل لغة (مرة وحدة لكل سحبة)
+            if (langMode != 2 && !spaceSwiped && abs(dx) > context.dp(40) && abs(dx) > abs(dy)) {
+                spaceSwiped = true
+                pointers[primaryId] = null; committedIds += primaryId; refreshPressed()
+                Feedback.tap(this)
+                switchLang(if (dx > 0) 1 else -1)
+                return true
+            }
+            // انزلاق عمودي من المسافة لحرف: يلغي المسافة ويصحّح للحرف
+            val h = hit(x, y)
+            if (!spaceSwiped && h != null && h.code != SPACE && abs(dy) > abs(dx)) {
+                spaceTrack = false
+                hd.removeCallbacks(cursorStart)
+                return false
+            }
+            return true
+        }
+        // سحب من ⌫ لليسار = مسح كلمة؛ الحركة اليسرى تبقى على ⌫ وما تنزلق لحرف
+        if (pointers[primaryId]?.code == DEL && !searching && x < delX - context.dp(12)) {
+            if (delX - x > context.dp(36)) {
+                hd.removeCallbacks(repeat)
+                delX = x
+                Feedback.tap(this, DEL)
+                l.onDeleteWord()
+            }
+            return true
+        }
+        return false
     }
 
     private fun cellAt(x: Float, y: Float): Int {
@@ -865,7 +1195,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (gridOn() && (gridDrag || (e.actionMasked == MotionEvent.ACTION_DOWN && gridRect.contains(e.x, e.y)))) {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    gridDrag = true; moved = false; hSwipe = false
+                    gridDrag = true; gridId = e.getPointerId(0); moved = false; hSwipe = false
                     downY = e.y; lastY = e.y; downX = e.x
                     scroller.forceFinished(true)
                     vt?.recycle(); vt = VelocityTracker.obtain(); vt?.addMovement(e)
@@ -889,15 +1219,17 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     }
                     invalidate()
                 }
-                MotionEvent.ACTION_UP -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                    if (e.getPointerId(e.actionIndex) != gridId) return true
                     vt?.addMovement(e)
+                    val ux = e.getX(e.actionIndex); val uy = e.getY(e.actionIndex)
                     if (hSwipe) {
                         vt?.computeCurrentVelocity(1000)
-                        val dx = e.x - downX
+                        val dx = ux - downX
                         val vx = vt?.xVelocity ?: 0f
                         if (abs(dx) > context.dp(48) || abs(vx) > 900f) swipeCat(if (dx > 0) 1 else -1)
                     } else if (!moved) {
-                        val i = cellAt(e.x, e.y)
+                        val i = cellAt(ux, uy)
                         if (i >= 0) {
                             Feedback.tap(this)
                             gCells()[i]?.let { l.onText(it); Prefs.pushRecentEmoji(context, it) }
@@ -914,131 +1246,47 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             return true
         }
 
-        // ---- الأزرار العادية ----
+        // ---- الأزرار العادية (إصبع أو إصبعين: كتابة سريعة بدون ضياع ضغطات) ----
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pressed = hit(e.x, e.y)
-                pressed?.let {
-                    Feedback.tap(this, it.code)
-                    if (it.code == DEL) { doDelete(); hd.postDelayed(repeat, 400) }
-                }
-                armLongPress(pressed)
-                spaceTrack = pressed?.code == SPACE; spaceSwiped = false; swipeX = e.x
-                gliding = false; glideKeys.clear(); glidePts.clear()
-                glideStartX = e.x; glideStartY = e.y; glideLastX = e.x; glideLastY = e.y
-                if (mode == 0 && !searching && Prefs.swipeTyping(context) &&
-                    pressed?.code == 0 && pressed!!.label.length == 1 && pressed!!.label[0].isLetter())
-                    glideKeys += pressed!!.label.lowercase()
-                cursorMode = false; delX = e.x
-                hd.removeCallbacks(cursorStart)
-                if (spaceTrack) hd.postDelayed(cursorStart, 350)
-                invalidate()
+                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress)
+                hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart); hd.removeCallbacks(cursorStart)
+                pointers.clear(); committedIds.clear(); primaryId = -1; delId = -1
+                pointerDown(e.getPointerId(0), e.x, e.y)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = e.actionIndex
+                pointerDown(e.getPointerId(idx), e.getX(idx), e.getY(idx))
             }
             MotionEvent.ACTION_MOVE -> {
-                if (dragId != null) { dragMove(e.x); return true }
-                if (popupKey != null) { popupSelect(e.x, e.y); return true }
-                if (glideKeys.isNotEmpty() && !spaceTrack) {
-                    val dist = kotlin.math.hypot(e.x - glideStartX, e.y - glideStartY)
-                    if (!gliding && dist > context.dp(26)) {
-                        gliding = true
-                        hd.removeCallbacks(longPress)
-                        pressed = null
-                    }
-                    if (gliding) {
-                        // نأخذ عينات على الخط بين النقطة السابقة والحالية حتى ما تفوتنا حروف
-                        val steps = maxOf(1, (kotlin.math.hypot(e.x - glideLastX, e.y - glideLastY) / context.dp(10)).toInt())
-                        for (i in 1..steps) {
-                            val x = glideLastX + (e.x - glideLastX) * i / steps
-                            val y = glideLastY + (e.y - glideLastY) * i / steps
-                            glidePts += x; glidePts += y
-                            val k = hit(x, y)
-                            if (k != null && k.code == 0 && k.label.length == 1 && k.label[0].isLetter()) {
-                                val letter = k.label.lowercase()
-                                if (glideKeys.lastOrNull() != letter) glideKeys += letter
-                            }
-                        }
-                        glideLastX = e.x; glideLastY = e.y
-                        invalidate()
-                        return true
-                    }
-                }
-                if (cursorMode) {
-                    val step = context.dp(12)
-                    while (abs(e.x - cursorX) >= step) {
-                        val d = if (e.x > cursorX) 1 else -1
-                        l.onCursor(d); cursorX += d * step
-                    }
+                val pIdx = if (primaryId != -1) e.findPointerIndex(primaryId) else -1
+                if (pIdx >= 0) { touchX = e.getX(pIdx); touchY = e.getY(pIdx) }
+                if (dragId != null) {
+                    if (pIdx >= 0) dragMove(e.getX(pIdx))
                     return true
                 }
-                cursorX = e.x
-                if (spaceTrack) {
-                    // سحب يمين = اللغة التالية، يسار = السابقة (مرة وحدة لكل سحبة)
-                    if (langMode != 2 && !spaceSwiped && abs(e.x - swipeX) > context.dp(40)) {
-                        spaceSwiped = true
-                        pressed = null
-                        Feedback.tap(this)
-                        switchLang(if (e.x > swipeX) 1 else -1)
-                    }
+                if (popupKey != null) {
+                    if (pIdx >= 0) popupSelect(e.getX(pIdx), e.getY(pIdx))
                     return true
                 }
-                if (pressed?.code == DEL && !searching && delX - e.x > context.dp(36)) {
-                    hd.removeCallbacks(repeat)
-                    delX = e.x
-                    Feedback.tap(this, DEL)
-                    l.onDeleteWord()
-                }
-                val h = hit(e.x, e.y)
-                if (pressed?.code != DEL && h !== pressed) {
-                    // ثبات عند الحدود: ما يتبدّل الحرف إلا إذا دخل إصبعك داخل الزر الجديد بكمية واضحة،
-                    // حتى الإصبع الكبير ما يقفز بين حرفين على الحد
-                    val m = context.dp(4).toFloat()
-                    val ox = e.x + context.dp(Prefs.touchOffsetX(context))
-                    val oy = e.y + context.dp(Prefs.touchOffsetY(context))
-                    val deep = h == null || (ox > h.r.left + m && ox < h.r.right - m &&
-                        oy > h.r.top + m && oy < h.r.bottom - m)
-                    if (deep) { pressed = h; armLongPress(h); invalidate() }
+                if (pIdx >= 0 && primaryMoveSpecial(e.getX(pIdx), e.getY(pIdx))) return true
+                for (id in ArrayList(pointers.keys)) {
+                    val idx = e.findPointerIndex(id)
+                    if (idx >= 0) pointerMove(id, e.getX(idx), e.getY(idx))
                 }
             }
-            MotionEvent.ACTION_UP -> {
-                hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
-                if (dragId != null) { dragId = null; pressed = null; build(); if (width > 0) layoutKeys(width.toFloat()); invalidate(); return true }
-                if (gliding) {
-                    val path = ArrayList(glideKeys)
-                    gliding = false; glideKeys.clear(); glidePts.clear(); pressed = null
-                    Feedback.tap(this)
-                    if (path.size >= 2) l.onGlide(path)
-                    invalidate()
-                    return true
-                }
-                glideKeys.clear(); glidePts.clear()
-                val k = pressed
-                pressed = null
-                if (spaceTrack) {
-                    val swiped = spaceSwiped || cursorMode
-                    cursorMode = false; hd.removeCallbacks(cursorStart)
-                    spaceTrack = false; spaceSwiped = false
-                    if (!swiped && k != null) fire(k)   // ضغطة عادية = مسافة
-                    invalidate()
-                    return true
-                }
-                val pk = popupKey
-                if (pk != null) {
-                    val sel = popupSel
-                    if (sel >= 0) {
-                        emit(popupAlts[sel])
-                        if (shift == 1) shift = 0
-                    } else fire(pk)   // سحب للأسفل: يكتب الحرف العادي
-                    clearPopup()
-                } else if (k != null && k.code != DEL) fire(k)
-                invalidate()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                pointerUp(e.getPointerId(e.actionIndex))
             }
             MotionEvent.ACTION_CANCEL -> {
                 hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
+                hd.removeCallbacks(cursorStart)
                 dragId = null
-                clearPopup(); pressed = null
+                clearPopup()
+                pointers.clear(); committedIds.clear(); primaryId = -1; delId = -1; pressed = null
                 gliding = false; glideKeys.clear(); glidePts.clear()
                 spaceTrack = false; spaceSwiped = false
-                cursorMode = false; hd.removeCallbacks(cursorStart)
+                cursorMode = false
                 invalidate()
             }
         }
@@ -1046,7 +1294,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun endGridDrag() {
-        gridDrag = false; hSwipe = false; pressedCell = -1
+        gridDrag = false; gridId = -1; hSwipe = false; pressedCell = -1
         vt?.recycle(); vt = null
         invalidate()
     }
@@ -1161,10 +1409,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     /** لون الاقتراحات: الأساسي نفس لون أزرار الشريط العلوي، إلا إذا المستخدم اختار لون */
-    private fun sugBg(): Int = Prefs.sugColor(context).let { if (it == 0) colors.special else it }
+    private fun sugBg(): Int = if (sugCol == 0) colors.special else sugCol
 
     private fun sugText(): Int {
-        val col = Prefs.sugColor(context)
+        val col = sugCol
         if (col == 0) return colors.text
         val light = ((col shr 16 and 0xFF) * 299 + (col shr 8 and 0xFF) * 587 + (col and 0xFF) * 114) / 1000
         return if (light > 140) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
@@ -1262,6 +1510,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun onDetachedFromWindow() {
         hd.removeCallbacks(repeat); hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
+        pointers.clear(); committedIds.clear(); primaryId = -1; delId = -1; pressed = null
         super.onDetachedFromWindow()
     }
 }
