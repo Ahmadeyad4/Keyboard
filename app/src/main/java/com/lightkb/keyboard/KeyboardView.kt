@@ -48,7 +48,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         fun onPickEmoji(e: String) { onText(e) }   // اقتراح إيموجي من شريط الكلمات
     }
 
-    class Key(val label: String, val code: Int = 0, val weight: Float = 1f, val icon: String? = null) { val r = RectF() }
+    class Key(var label: String, val code: Int = 0, val weight: Float = 1f, val icon: String? = null) { val r = RectF() }
     class Row(val keys: List<Key>, val fill: Boolean, val hf: Float)
 
     companion object {
@@ -134,6 +134,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     fun setBar(w: List<String>, e: List<String>) {
         if (w == words && e == emojis) return
         words = w; emojis = e; forceTools = false
+        if (!searching && mode == 0 && updateBarInPlace()) { invalidate(); return }
         if (!searching && mode == 0) {
             val oldH = totalH
             build(); if (width > 0) layoutKeys(width.toFloat())
@@ -384,6 +385,22 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     /** شريط الاقتراحات: نص عادي بدون مستطيلات، يفصل بينه خط رفيع (مثل كيبورد سامسونغ) */
+    /**
+     * إذا شريط الاقتراحات موجود وبنفس عدد الخانات، نبدّل كلماته بمكانها بدل إعادة بناء
+     * الكيبورد كله وتخطيطه مع كل حرف — هذا كان أثقل شي أثناء الكتابة السريعة.
+     */
+    private fun updateBarInPlace(): Boolean {
+        if (suggestion != null) return false
+        val row = rows.firstOrNull { r -> r.keys.any { isSug(it) } } ?: return false
+        val withToggle = row.keys.any { it.code == TOGGLE }
+        if ((words.isEmpty() && emojis.isEmpty()) != row.keys.none { isSug(it) }) return false
+        val fresh = sugRow(withToggle).keys
+        if (fresh.size != row.keys.size) return false
+        for (i in fresh.indices) if (fresh[i].code != row.keys[i].code) return false
+        for (i in fresh.indices) row.keys[i].label = fresh[i].label
+        return true
+    }
+
     private fun sugRow(withToggle: Boolean): Row {
         val ks = ArrayList<Key>()
         if (withToggle) ks += Key(" ", TOGGLE, 1f, "toggle")

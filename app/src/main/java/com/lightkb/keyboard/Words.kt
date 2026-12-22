@@ -2,6 +2,7 @@ package com.lightkb.keyboard
 
 import android.content.Context
 import java.io.File
+import java.util.concurrent.Executors
 
 /** قاموس خفيف: كلمات شائعة + اللي يتعلمها من كتابتك. محفوظ بالجهاز فقط. */
 object Words {
@@ -27,6 +28,27 @@ object Words {
     private var loaded = false
     private var dirty = 0
     private var dirtyPairs = 0
+
+    // كاشات سرعة: القاموس مرتّباً مع صورته الموحّدة، حتى الاقتراحات ما ترتّب القاموس كله مع كل حرف
+    private var sortedCache: List<Triple<String, String, Int>> = emptyList()   // كلمة، موحّدة، وزن
+    private var sortedDirty = true
+    private var lastSmartTyped: String? = null
+    private var lastSmartResult: String? = null
+    private val bigramNorm = HashMap<String, String>()   // سابقة موحّدة -> السابقة الأصلية
+    private val saveExecutor = Executors.newSingleThreadExecutor()
+
+    private fun sortedWords(): List<Triple<String, String, Int>> {
+        if (sortedDirty) {
+            sortedCache = map.entries.sortedByDescending { it.value }.map { Triple(it.key, norm(it.key), it.value) }
+            sortedDirty = false
+        }
+        return sortedCache
+    }
+
+    private fun mapChanged() {
+        sortedDirty = true
+        lastSmartTyped = null; lastSmartResult = null
+    }
 
     /** عبارات شائعة لاقتراح الكلمة التالية قبل ما يتعلم منك: "سابقة>تالية" */
     private const val SEED_PAIRS =
@@ -58,6 +80,9 @@ object Words {
             }
         } catch (e: Exception) { }
         rebuildNorm()
+        bigramNorm.clear()
+        for (k in bigrams.keys) bigramNorm.putIfAbsent(norm(k), k)
+        mapChanged()
     }
 
     private fun rebuildNorm() {
@@ -79,9 +104,20 @@ object Words {
     fun shortcuts(c: Context): String =
         Prefs.sp(c).getString("shortcuts", null) ?: "سع=السلام عليكم ورحمة الله"
 
-    fun shortcut(c: Context, typed: String): String? =
-        shortcuts(c).lineSequence().map { it.split('=', limit = 2) }
-            .firstOrNull { it.size == 2 && it[0].trim() == typed && it[1].isNotBlank() }?.get(1)?.trim()
+    private var shortcutsRaw: String? = null
+    private var shortcutsParsed: List<Pair<String, String>> = emptyList()
+
+    fun shortcut(c: Context, typed: String): String? {
+        val raw = shortcuts(c)
+        if (raw != shortcutsRaw) {
+            shortcutsRaw = raw
+            shortcutsParsed = raw.lineSequence().mapNotNull {
+                val parts = it.split('=', limit = 2)
+                if (parts.size == 2 && parts[1].isNotBlank()) parts[0].trim() to parts[1].trim() else null
+            }.toList()
+        }
+        return shortcutsParsed.firstOrNull { it.first == typed }?.second
+    }
 
     fun learn(c: Context, w: String, force: Boolean = false) {
         ensure(c)
@@ -90,6 +126,7 @@ object Words {
         // force = المستخدم تراجع عن التصحيح، يعني كلمته مقصودة فعلاً.
         if (!force && smartFix(c, w) != null) return
         map[w] = (map[w] ?: 0) + 2
+        mapChanged()
         val n = norm(w)
         if ((normMap[n] ?: 0) < (map[w] ?: 0)) normMap[n] = map[w] ?: 0
         if (++dirty >= 5) save(c)
@@ -98,13 +135,20 @@ object Words {
     fun save(c: Context, force: Boolean = false) {
         if (dirty == 0 && dirtyPairs == 0 && !force) return
         dirty = 0; dirtyPairs = 0
-        try {
-            file(c).writeText(map.entries.sortedByDescending { it.value }.take(5000)
-                .joinToString("\n") { "${it.key} ${it.value}" })
-            val pairs = ArrayList<String>()
-            for ((prev, nexts) in bigrams) for ((next, n) in nexts) pairs += "$prev\t$next\t$n"
-            pairFile(c).writeText(pairs.take(5000).joinToString("\n"))
-        } catch (e: Exception) { }
+        // نسخة سريعة من البيانات، والترتيب وكتابة الملفات بالخلفية حتى ما تعلّق الكتابة
+        val mapCopy = HashMap(map)
+        val pairsCopy = bigrams.mapValues { HashMap(it.value) }
+        val wordsFile = file(c)
+        val pairsFile = pairFile(c)
+        saveExecutor.execute {
+            try {
+                wordsFile.writeText(mapCopy.entries.sortedByDescending { it.value }.take(5000)
+                    .joinToString("\n") { "${it.key} ${it.value}" })
+                val pairs = ArrayList<String>()
+                for ((prev, nexts) in pairsCopy) for ((next, n) in nexts) pairs += "$prev\t$next\t$n"
+                pairsFile.writeText(pairs.take(5000).joinToString("\n"))
+            } catch (e: Exception) { }
+        }
     }
 
     fun isKnown(c: Context, w: String): Boolean { ensure(c); return norm(w) in normMap }
@@ -113,6 +157,7 @@ object Words {
     fun learnPair(c: Context, prev: String, next: String) {
         ensure(c)
         if (prev.length < 2 || next.length < 2 || prev == next) return
+        bigramNorm.putIfAbsent(norm(prev), prev)
         val m = bigrams.getOrPut(prev) { HashMap() }
         m[next] = (m[next] ?: 0) + 2
         if (++dirtyPairs >= 5) save(c)
@@ -122,7 +167,7 @@ object Words {
     fun suggestNext(c: Context, prev: String): List<String> {
         ensure(c)
         if (prev.isEmpty()) return emptyList()
-        val direct = bigrams[prev] ?: bigrams.entries.firstOrNull { norm(it.key) == norm(prev) }?.value
+        val direct = bigrams[prev] ?: bigramNorm[norm(prev)]?.let { bigrams[it] }
         return direct?.entries?.sortedByDescending { it.value }?.map { it.key }?.take(3) ?: emptyList()
     }
 
@@ -139,36 +184,40 @@ object Words {
         m
     }
 
-    private fun neighbors(ch: Char): List<Char> {
-        val (r, col, len) = keyPos[ch.lowercaseChar()] ?: return emptyList()
-        val x = if (len > 1) col.toFloat() / (len - 1) else 0f
-        val out = ArrayList<Char>()
-        for ((other, p) in keyPos) {
-            if (other == ch.lowercaseChar()) continue
-            if ((r < 3) != (p.first < 3)) continue          // عربي ويا عربي، إنجليزي ويا إنجليزي
-            val ox = if (p.third > 1) p.second.toFloat() / (p.third - 1) else 0f
-            if (kotlin.math.abs(r - p.first) <= 1 && kotlin.math.abs(x - ox) <= 0.13f) out += other
+    private val neighborCache: Map<Char, List<Char>> by lazy {
+        keyPos.keys.associateWith { ch ->
+            val (r, col, len) = keyPos.getValue(ch)
+            val x = if (len > 1) col.toFloat() / (len - 1) else 0f
+            keyPos.entries.filter { (other, p) ->
+                other != ch && (r < 3) == (p.first < 3) &&
+                    kotlin.math.abs(r - p.first) <= 1 &&
+                    kotlin.math.abs(x - if (p.third > 1) p.second.toFloat() / (p.third - 1) else 0f) <= 0.13f
+            }.map { it.key }
         }
-        return out
     }
+
+    private fun neighbors(ch: Char): List<Char> = neighborCache[ch.lowercaseChar()] ?: emptyList()
 
     /**
      * قوة معرفتنا بالكلمة: تطابق كامل أقوى، وبعده حذف سوابق شائعة (و، ال، لل، بال...)
      * ولواحق ضمير (ها، هم، نا...) بغرامة حسب طول المحذوف. هيج "للسوق" معروفة لأن "سوق" معروفة،
      * و"وجبن" معروفة لأن "جبن" معروفة.
      */
+    private val PREFIXES = listOf("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك")
+    private val SUFFIXES = listOf("ها", "هم", "هن", "كم", "كن", "نا", "ني", "ي", "ه", "ك")
+
     private fun knownScore(word: String): Int {
         val w = norm(word)
         val variants = HashMap<String, Int>()
         variants[w] = 0
-        for (p in listOf("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك")) {
+        for (p in PREFIXES) {
             if (w.startsWith(p) && w.length - p.length >= 2) {
                 val v = w.substring(p.length)
                 if ((variants[v] ?: 99) > p.length) variants[v] = p.length
             }
         }
         for ((base, pen) in HashMap(variants)) {
-            for (suf in listOf("ها", "هم", "هن", "كم", "كن", "نا", "ني", "ي", "ه", "ك")) {
+            for (suf in SUFFIXES) {
                 if (base.endsWith(suf) && base.length - suf.length >= 3) {
                     val v = base.substring(0, base.length - suf.length)
                     val np = pen + suf.length
@@ -192,6 +241,14 @@ object Words {
      */
     fun smartFix(c: Context, typed: String): String? {
         ensure(c)
+        // نفس الكلمة تنفحص مرتين عند المسافة (تصحيح ثم تعلّم): النتيجة الثانية من الكاش
+        if (typed == lastSmartTyped) return lastSmartResult
+        val result = smartFixInner(typed)
+        lastSmartTyped = typed; lastSmartResult = result
+        return result
+    }
+
+    private fun smartFixInner(typed: String): String? {
         if (typed.length < 4) return null
         if (typed.drop(1).any { it.isUpperCase() }) return null   // اسم/اختصار إنجليزي: لا تلمسه
         if (knownScore(typed) >= 10) return null                  // كلمة معروفة: مقصودة
@@ -232,13 +289,14 @@ object Words {
     fun correction(c: Context, typed: String): String? {
         ensure(c)
         if (typed.length < 3 || typed in map) return null
-        val cands = map.entries.filter { near(norm(typed), norm(it.key)) }
-            .sortedByDescending { it.value }
+        val nt = norm(typed)
+        val cands = sortedWords().filter { near(nt, it.second) }
+            .map { it.first to it.third }
         val top = cands.firstOrNull() ?: return null
         // إذا اكو مرشح ثاني بنفس القوة تقريباً ما نصحح حتى ما نخرب المعنى
         val second = cands.getOrNull(1)
-        if (second != null && second.value >= top.value && top.value < 5) return null
-        return top.key
+        if (second != null && second.second >= top.second && top.second < 5) return null
+        return top.first
     }
 
     /** الكلمات اللي تعلمها منك (مو كلمات القاموس الأساسي) */
@@ -254,6 +312,7 @@ object Words {
         val remove = map.entries.filter { it.value > 1 && it.key !in keep }.map { it.key }
         remove.forEach { map.remove(it) }
         keep.forEach { if ((map[it] ?: 0) <= 1) map[it] = 3 }
+        mapChanged()
         rebuildNorm()
         save(c, force = true)
     }
@@ -268,8 +327,7 @@ object Words {
         val seq = path.map { norm(it) }
         val arabic = (seq.first().firstOrNull()?.code ?: 0) in 0x0600..0x06FF
         val scored = ArrayList<Pair<String, Double>>()
-        for ((word, freq) in map) {
-            val w = norm(word)
+        for ((word, w, freq) in sortedWords()) {
             if (w.length < 2 || w.length > 14) continue
             val wArabic = w.first().code in 0x0600..0x06FF
             if (wArabic != arabic) continue
@@ -297,10 +355,13 @@ object Words {
     fun suggest(c: Context, typed: String): List<String> {
         ensure(c)
         if (typed.isEmpty()) return emptyList()
-        val sorted = map.entries.sortedByDescending { it.value }.map { it.key }
-        val out = sorted.asSequence().filter { it != typed && norm(it).startsWith(norm(typed)) }.take(3).toMutableList()
+        val nt = norm(typed)
+        val sorted = sortedWords()
+        val out = sorted.asSequence().filter { it.first != typed && it.second.startsWith(nt) }
+            .take(3).map { it.first }.toMutableList()
         if (out.size < 3 && typed.length >= 3 && typed !in map)
-            out += sorted.asSequence().filter { it !in out && it != typed && near(norm(typed), norm(it)) }.take(3 - out.size)
+            out += sorted.asSequence().filter { it.first !in out && it.first != typed && near(nt, it.second) }
+                .take(3 - out.size).map { it.first }
         return out
     }
 

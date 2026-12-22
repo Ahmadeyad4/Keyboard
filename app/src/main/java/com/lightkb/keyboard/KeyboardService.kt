@@ -158,9 +158,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         glideAlts = emptyList(); glideWord = ""
         if (s.length == 1 && !Words.isWordChar(s[0])) {
             // التصحيح الذكي (مثل سامسونغ) والتصحيح التلقائي: كلمة غير معروفة ومرشح واضح واحد
+            val typedWord = currentWord()
             if ((Prefs.smartFix(this) || Prefs.autocorrect(this)) && !isPassword() &&
-                Words.shortcut(this, currentWord()) == null) {
-                val typed = currentWord()
+                Words.shortcut(this, typedWord) == null) {
+                val typed = typedWord
                 val fixed = when {
                     Prefs.smartFix(this) -> Words.smartFix(this, typed)
                         ?: if (Prefs.autocorrect(this)) Words.correction(this, typed) else null
@@ -180,7 +181,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                     return
                 }
             }
-            learnCurrent()
+            learnCurrent(typedWord)
         }
         // التصحيح الذكي يمنع المسافة المزدوجة بعد حرف (ضغطة مسافة زايدة بالغلط)
         if (s == " " && Prefs.smartFix(this) && !Prefs.doubleSpace(this) && !isPassword()) {
@@ -213,10 +214,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun currentWord(): String =
         currentInputConnection?.getTextBeforeCursor(30, 0)?.toString()?.takeLastWhile { Words.isWordChar(it) } ?: ""
 
-    private fun learnCurrent() {
+    private fun learnCurrent(w: String = currentWord()) {
         val private = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         if (!isPassword() && !private) {
-            val w = currentWord()
             Words.learn(this, w)
             val prev = previousWord()
             if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
@@ -226,22 +226,29 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** الكلمة اللي قبل الكلمة الحالية (أو قبل المؤشر إذا واقف بعد مسافة) */
     private fun previousWord(): String {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString() ?: return ""
-        val words = before.split(Regex("[^\\p{L}\\u064B-\\u065F]+")).filter { it.isNotEmpty() }
-        val cur = currentWord()
-        return if (cur.isEmpty()) words.lastOrNull() ?: "" else words.getOrNull(words.size - 2) ?: ""
+        // مسح يدوي من النهاية بدون Regex ولا قراءة ثانية للنص
+        var i = before.length
+        while (i > 0 && Words.isWordChar(before[i - 1])) i--          // الكلمة الحالية
+        while (i > 0 && !Words.isWordChar(before[i - 1])) i--         // الفراغ قبلها
+        var j = i
+        while (j > 0 && Words.isWordChar(before[j - 1])) j--
+        return if (j < i) before.substring(j, i) else ""
     }
 
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
         super.onUpdateSelection(a, b, c, d, e, f)
-        if (::kv.isInitialized) kv.setBar(wordBar(c != d), emojiBar(c != d))
+        if (::kv.isInitialized) {
+            val cur = if (c == d) currentWord() else ""
+            kv.setBar(wordBar(c != d, cur), emojiBar(c != d, cur))
+        }
     }
 
-    private fun wordBar(selecting: Boolean): List<String> {
+    private fun wordBar(selecting: Boolean, cur: String = currentWord()): List<String> {
         if (canUndo) return listOf(undoLabel)
         if (selecting || isPassword()) return emptyList()
         if (glideAlts.isNotEmpty()) return glideAlts
         if (!Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
-        val w = currentWord()
+        val w = cur
         if (w.isEmpty()) {
             // اقتراح الكلمة التالية بعد آخر كلمة
             val prev = previousWord()
@@ -253,10 +260,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     /** اقتراح إيموجي للكلمة اللي تكتبها (أو اللي كتبتها توّ وبعدها مسافة) */
-    private fun emojiBar(selecting: Boolean): List<String> {
+    private fun emojiBar(selecting: Boolean, cur: String = currentWord()): List<String> {
         if (canUndo || selecting || isPassword() || glideAlts.isNotEmpty()) return emptyList()
         if (!Prefs.emojiSuggest(this) || !Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
-        val cur = currentWord()
         val w = if (cur.isNotEmpty()) cur else {
             val b = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: ""
             if (b.length >= 2 && b.last() == ' ' && Words.isWordChar(b[b.length - 2]))

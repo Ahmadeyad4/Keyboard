@@ -13,10 +13,21 @@ object Feedback {
     private var am: AudioManager? = null
 
     /** ضغطة مفتاح: اهتزاز و/أو صوت (حسب الإعدادات). code = رمز المفتاح لاختيار نوع الصوت */
+    // قيم الإعدادات تنحفظ ثانيتين حتى ما تنقرأ من جديد مع كل ضغطة أثناء الكتابة السريعة
+    private var cacheAt = 0L
+    private var vibOn = true
+    private var vibLevel = 2
+    private var soundOn = false
+
     fun tap(v: View, code: Int = 0) {
         val c = v.context
-        if (Prefs.vibrate(c)) buzz(c, Prefs.vibStrength(c))
-        if (Prefs.sound(c)) click(c, code)
+        val now = System.currentTimeMillis()
+        if (now - cacheAt > 2000) {
+            cacheAt = now
+            vibOn = Prefs.vibrate(c); vibLevel = Prefs.vibStrength(c); soundOn = Prefs.sound(c)
+        }
+        if (vibOn) buzz(c, vibLevel)
+        if (soundOn) click(c, code)
     }
 
     @Suppress("DEPRECATION")

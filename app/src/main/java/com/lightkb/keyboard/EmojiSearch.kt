@@ -14,6 +14,7 @@ object EmojiSearch {
     private var items: List<Item> = emptyList()
     private var builtFor = -1
     private val dict = HashMap<String, MutableList<String>>()
+    private val wordIndex = HashMap<String, MutableList<Pair<Int, String>>>()   // كلمة -> (ترتيب، إيموجي)
     private val stop = setOf("with", "of", "the", "and", "in", "on", "for")
 
     /** يوحّد الحروف العربية: يشيل التشكيل والتطويل، أ/إ/آ=ا، ى=ي، ة=ه، ويشيل "ال" من البداية */
@@ -56,6 +57,9 @@ object EmojiSearch {
             if (w.isNotEmpty()) out.add(Item(e, w, i))
         }
         items = out
+        wordIndex.clear()
+        for (item in out) for (w in item.words)
+            wordIndex.getOrPut(w) { ArrayList() }.add(item.order to item.emoji)
         builtFor = all.size
     }
 
@@ -122,9 +126,13 @@ object EmojiSearch {
         val cand = HashSet<String>()
         cand.add(t)
         dict[t]?.let { cand.addAll(it) }
+        // فهرس جاهز بدل مسح كل الإيموجي مع كل حرف
+        val hits = ArrayList<Pair<Int, String>>()
+        for (w in cand) wordIndex[w]?.let { hits.addAll(it) }
+        hits.sortBy { it.first }
         val out = ArrayList<String>()
-        for (item in items) {
-            if (item.words.any { it in cand }) { out.add(item.emoji); if (out.size >= limit) break }
+        for ((_, e) in hits) {
+            if (e !in out) { out.add(e); if (out.size >= limit) break }
         }
         return out
     }

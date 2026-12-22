@@ -1,6 +1,7 @@
 package com.lightkb.keyboard
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlin.math.roundToInt
 
 /**
@@ -9,7 +10,10 @@ import kotlin.math.roundToInt
  * لإضافة إعداد جديد: أضف دالتين هنا، ثم صفاً في SettingsPage.kt.
  */
 object Prefs {
-    fun sp(c: Context) = c.getSharedPreferences("kb", Context.MODE_PRIVATE)
+    // نسخة وحدة محفوظة: getSharedPreferences مع كل قراءة إعداد كانت تكلّف وقتاً مع كل ضغطة
+    private var cachedSp: SharedPreferences? = null
+    fun sp(c: Context): SharedPreferences =
+        cachedSp ?: c.applicationContext.getSharedPreferences("kb", Context.MODE_PRIVATE).also { cachedSp = it }
 
     private fun getI(c: Context, k: String, d: Int, lo: Int, hi: Int) = sp(c).getInt(k, d).coerceIn(lo, hi)
     private fun putI(c: Context, k: String, v: Int, lo: Int, hi: Int) = sp(c).edit().putInt(k, v.coerceIn(lo, hi)).apply()
