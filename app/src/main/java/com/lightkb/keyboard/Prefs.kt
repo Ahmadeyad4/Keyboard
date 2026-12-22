@@ -47,6 +47,9 @@ object Prefs {
     fun setOneHandSide(c: Context, v: Int) = putI(c, "one_hand_side", v, 0, 1)
 
     /** إكمال العبارات المتكررة بضغطة وحدة */
+    /** اقتراح إكمال الكلمات والكلمة التالية بس — مستقل عن التصحيح والحاسبة والمراجعة */
+    fun suggest(c: Context) = getB(c, "suggest", true)
+    fun setSuggest(c: Context, v: Boolean) = putB(c, "suggest", v)
     fun phraseSuggest(c: Context) = getB(c, "phrase_suggest", true)
     fun setPhraseSuggest(c: Context, v: Boolean) = putB(c, "phrase_suggest", v)
 

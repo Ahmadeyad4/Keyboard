@@ -586,8 +586,8 @@ class SettingsPage(
     private fun typing(card: LinearLayout) {
         switchRow(card, "حرف كبير تلقائياً", "بأول الحقل (للإنجليزي)", Prefs.autoCap(act)) { Prefs.setAutoCap(act, it) }
         switchRow(card, "نقطة بمسافتين", "مسافتين ورا حرف = نقطة ومسافة", Prefs.doubleSpace(act)) { Prefs.setDoubleSpace(act, it) }
-        switchRow(card, "اقتراح الكلمات", "إذا طفيته تبقى أزرار الأدوات ثابتة", Prefs.sp(act).getBoolean("suggest", true)) {
-            Prefs.sp(act).edit().putBoolean("suggest", it).apply()
+        switchRow(card, "اقتراح الكلمات", "إكمال الكلمة اللي تكتبها واقتراح الكلمة التالية بس. إطفاؤه ما يأثر على اقتراح التصحيح ولا الحاسبة ولا المراجعة", Prefs.suggest(act)) {
+            Prefs.setSuggest(act, it)
         }
         switchRow(card, "اقتراح الإيموجي", "يطلع إيموجي مناسب للكلمة اللي تكتبها بشريط الاقتراحات، وتضغطه ينكتب", Prefs.emojiSuggest(act)) {
             Prefs.setEmojiSuggest(act, it)
@@ -609,10 +609,10 @@ class SettingsPage(
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)
         }
-        switchRow(card, "التصحيح التلقائي", "يصحح الكلمة عند المسافة، ويظهر زر تراجع", Prefs.autocorrect(act)) {
+        switchRow(card, "التصحيح التلقائي", "يبدّل الكلمة وحده عند المسافة ويظهر زر تراجع. إطفاؤه ما يطفي الاقتراحات ولا التصحيح الذكي — يبقى التصحيح يطلع بالشريط وتضغطه إذا اقتنعت", Prefs.autocorrect(act)) {
             Prefs.setAutocorrect(act, it)
         }
-        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّن الكلمة ويعرض تصحيحها بشريط الاقتراحات فوق — ما يبدّل شي وحده، تضغط التصحيح إذا اقتنعت. ويمنع المسافة المزدوجة", Prefs.smartFix(act)) {
+        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّن الكلمة ويعرض تصحيحها بشريط الاقتراحات فوق — ما يبدّل شي وحده، تضغط التصحيح إذا اقتنعت. يشتغل حتى لو التصحيح التلقائي واقتراح الكلمات مطفيين، ويمنع المسافة المزدوجة", Prefs.smartFix(act)) {
             Prefs.setSmartFix(act, it)
         }
         switchRow(card, "إكمال العبارات المتكررة",

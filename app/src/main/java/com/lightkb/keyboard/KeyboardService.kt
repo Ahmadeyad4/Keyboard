@@ -280,10 +280,11 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (selecting || isPassword()) return emptyList()
         if (reviewItems.isNotEmpty()) return reviewItems.take(3).map { "${it.first}: ${it.second}" }
         if (glideAlts.isNotEmpty()) return glideAlts
-        if (!Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
         val w = cur
         if (w.isEmpty()) {
+            // الحاسبة مستقلة: نتيجتها تطلع حتى لو اقتراح الكلمات مطفي
             calcSuggestion()?.let { return listOf(it) }
+            if (!Prefs.suggest(this)) return emptyList()
             // اقتراح الكلمة التالية، وقبلها تكملة عبارة متكررة إذا موجودة
             val prevWords = previousWords(3)
             val prev = prevWords.lastOrNull() ?: return emptyList()
@@ -292,15 +293,17 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             val phrase = Words.phraseContinuation(this, prevWords) ?: return next
             return (listOf(phrase) + next.filter { it != phrase.substringBefore(' ') }).take(3)
         }
-        val list = Words.suggest(this, w)
+        // ثلاث شغلات مستقلة، كل وحدة بزرها:
+        // التصحيح الذكي يعرض تصحيحه دائماً إذا مشغّل، حتى لو اقتراح الكلمات
+        // والتصحيح التلقائي مطفيين. واقتراح الكلمات بس للإكمال.
+        val fix = if (Prefs.smartFix(this)) Words.smartFix(this, w)?.takeIf { it != w } else null
         val short = Words.shortcut(this, w)
-        if (short != null) return (listOf(short) + list).take(3)
-        // التصحيح الذكي اقتراح أول بالشريط: يضغطه المستخدم إذا اقتنع، وما يتبدل شي وحده
-        if (Prefs.smartFix(this)) {
-            val fix = Words.smartFix(this, w)
-            if (fix != null && fix != w) return (listOf(fix) + list.filter { it != fix }).take(3)
-        }
-        return list
+        val list = if (Prefs.suggest(this)) Words.suggest(this, w) else emptyList()
+        val out = ArrayList<String>()
+        if (fix != null) out += fix
+        if (short != null && short !in out) out += short
+        for (x in list) if (x !in out) out += x
+        return out.take(3)
     }
 
     // ---------- الحاسبة: اكتب 5+3= والنتيجة تطلع بالاقتراحات، اضغطها تنضاف ----------
@@ -390,7 +393,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun scanReview(): List<Pair<String, String>> {
-        if (isPassword() || !Prefs.smartFix(this)) return emptyList()
+        if (isPassword()) return emptyList()
         val before = currentInputConnection?.getTextBeforeCursor(300, 0)?.toString() ?: return emptyList()
         val sentence = before.takeLastWhile { it !in ".؟!\n" }
         val out = ArrayList<Pair<String, String>>()
@@ -440,7 +443,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** اقتراح إيموجي للكلمة اللي تكتبها (أو اللي كتبتها توّ وبعدها مسافة) */
     private fun emojiBar(selecting: Boolean, cur: String = currentWord()): List<String> {
         if (canUndo || selecting || isPassword() || glideAlts.isNotEmpty()) return emptyList()
-        if (!Prefs.emojiSuggest(this) || !Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
+        if (!Prefs.emojiSuggest(this)) return emptyList()
         val w = if (cur.isNotEmpty()) cur else {
             val b = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: ""
             if (b.length >= 2 && b.last() == ' ' && Words.isWordChar(b[b.length - 2]))
