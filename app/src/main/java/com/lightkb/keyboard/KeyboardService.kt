@@ -185,8 +185,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             }
             learnCurrent(typedWord)
         }
-        // التصحيح الذكي يمنع المسافة المزدوجة بعد حرف (ضغطة مسافة زايدة بالغلط)
-        if (s == " " && Prefs.smartFix(this) && !Prefs.doubleSpace(this) && !isPassword()) {
+        // منع المسافة المزدوجة بعد حرف (ضغطة مسافة زايدة بالغلط) — بزر مستقل
+        if (s == " " && Prefs.preventDoubleSpace(this) && !Prefs.doubleSpace(this) && !isPassword()) {
             val b = ic.getTextBeforeCursor(2, 0)
             if (b != null && b.length == 2 && b[1] == ' ' && b[0].isLetterOrDigit()) return
         }
@@ -403,7 +403,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             var j = i
             while (j < sentence.length && Words.isWordChar(sentence[j])) j++
             val word = sentence.substring(i, j)
-            if (word.length >= 4 && Words.shortcut(this, word) == null) {
+            if (word.length >= 3 && Words.shortcut(this, word) == null) {
                 val fix = Words.smartFix(this, word)
                 if (fix != null && fix != word && out.none { it.first == word }) out += word to fix
             }

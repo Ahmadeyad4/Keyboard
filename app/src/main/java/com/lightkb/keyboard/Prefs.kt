@@ -121,6 +121,9 @@ object Prefs {
     /** مسافتين = نقطة + مسافة */
     fun doubleSpace(c: Context) = getB(c, "dspace", false)
     fun setDoubleSpace(c: Context, v: Boolean) = putB(c, "dspace", v)
+    /** منع المسافة المزدوجة بالغلط — مستقل عن التصحيح الذكي */
+    fun preventDoubleSpace(c: Context) = getB(c, "prevent_dspace", true)
+    fun setPreventDoubleSpace(c: Context, v: Boolean) = putB(c, "prevent_dspace", v)
     /** مفتاح الإيموجي بالصف السفلي */
     fun emojiKey(c: Context) = getB(c, "emoji_key", true)
     fun setEmojiKey(c: Context, v: Boolean) = putB(c, "emoji_key", v)

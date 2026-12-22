@@ -586,6 +586,7 @@ class SettingsPage(
     private fun typing(card: LinearLayout) {
         switchRow(card, "حرف كبير تلقائياً", "بأول الحقل (للإنجليزي)", Prefs.autoCap(act)) { Prefs.setAutoCap(act, it) }
         switchRow(card, "نقطة بمسافتين", "مسافتين ورا حرف = نقطة ومسافة", Prefs.doubleSpace(act)) { Prefs.setDoubleSpace(act, it) }
+        switchRow(card, "منع المسافة المزدوجة", "ضغطة مسافة ثانية بالغلط ما تنكتب. مستقل عن التصحيح الذكي، وإذا شغّلت نقطة بمسافتين هي اللي تشتغل بداله", Prefs.preventDoubleSpace(act)) { Prefs.setPreventDoubleSpace(act, it) }
         switchRow(card, "اقتراح الكلمات", "إكمال الكلمة اللي تكتبها واقتراح الكلمة التالية بس. إطفاؤه ما يأثر على اقتراح التصحيح ولا الحاسبة ولا المراجعة", Prefs.suggest(act)) {
             Prefs.setSuggest(act, it)
         }
@@ -612,7 +613,7 @@ class SettingsPage(
         switchRow(card, "التصحيح التلقائي", "يبدّل الكلمة وحده عند المسافة ويظهر زر تراجع. إطفاؤه ما يطفي الاقتراحات ولا التصحيح الذكي — يبقى التصحيح يطلع بالشريط وتضغطه إذا اقتنعت", Prefs.autocorrect(act)) {
             Prefs.setAutocorrect(act, it)
         }
-        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّن الكلمة ويعرض تصحيحها بشريط الاقتراحات فوق — ما يبدّل شي وحده، تضغط التصحيح إذا اقتنعت. يشتغل حتى لو التصحيح التلقائي واقتراح الكلمات مطفيين، ويمنع المسافة المزدوجة", Prefs.smartFix(act)) {
+        switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّن الكلمة ويعرض تصحيحها بشريط الاقتراحات فوق — ما يبدّل شي وحده، تضغط التصحيح إذا اقتنعت. يشتغل حتى لو التصحيح التلقائي واقتراح الكلمات مطفيين", Prefs.smartFix(act)) {
             Prefs.setSmartFix(act, it)
         }
         switchRow(card, "إكمال العبارات المتكررة",

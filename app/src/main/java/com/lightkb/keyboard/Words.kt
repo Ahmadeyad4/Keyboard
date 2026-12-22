@@ -345,7 +345,7 @@ object Words {
     }
 
     private fun smartFixInner(typed: String): String? {
-        if (typed.length < 4) return null
+        if (typed.length < 3) return null
         if (typed.drop(1).any { it.isUpperCase() }) return null   // اسم/اختصار إنجليزي: لا تلمسه
         if (knownScore(typed) >= 10) return null                  // كلمة معروفة: مقصودة
         val cands = HashMap<String, Int>()
@@ -358,16 +358,16 @@ object Words {
             // حرف جار بدل الحرف المضغوط (الغلطة الأشيع عندك)
             for (nb in neighbors(typed[i])) {
                 val repl = if (typed[i].isUpperCase()) nb.uppercaseChar() else nb
-                add(typed.substring(0, i) + repl + typed.substring(i + 1), if (typed.length == 4) 15 else 10)
+                add(typed.substring(0, i) + repl + typed.substring(i + 1), when (typed.length) { 3 -> 20; 4 -> 15; else -> 10 })
             }
             // حرف زايد انضغط بالغلط
             if (typed.length >= 5) add(typed.substring(0, i) + typed.substring(i + 1), 10)
             // حرفان متبدّلان
-            if (i + 1 < typed.length)
+            if (typed.length >= 4 && i + 1 < typed.length)
                 add(typed.substring(0, i) + typed[i + 1] + typed[i] + typed.substring(i + 2), 15)
         }
         // حرف ناقص: نجرب حروف جيران الحرفين اللي حول الفراغ فقط
-        for (i in 0..typed.length) {
+        for (i in if (typed.length >= 4) 0..typed.length else IntRange.EMPTY) {
             val adj = HashSet<Char>()
             if (i > 0) { adj += neighbors(typed[i - 1]); adj += typed[i - 1].lowercaseChar() }
             if (i < typed.length) { adj += neighbors(typed[i]); adj += typed[i].lowercaseChar() }
