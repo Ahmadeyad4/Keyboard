@@ -98,7 +98,7 @@ class SettingsPage(
                 addView(toolbarCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
                 fillToolbar()
             }
-            GENERAL -> section("إعادة الضبط") { reset(it) }
+            GENERAL -> { section("السرعة") { speedCheck(it) }; section("إعادة الضبط") { reset(it) } }
             LANG_LIST -> section("فعّل اللغات اللي تكتب بيها") { languageList(it) }
         }
     }
@@ -114,7 +114,7 @@ class SettingsPage(
             "لغات الكتابة" to LANGS, "تبديل اللغة" to LANGS,
             "الاهتزاز" to SOUND, "صوت الضغط" to SOUND,
             "شريط الأدوات" to TOOLBAR, "ترتيب الأزرار" to TOOLBAR,
-            "إعادة ضبط" to GENERAL, "التحديث" to GENERAL
+            "إعادة ضبط" to GENERAL, "التحديث" to GENERAL, "وضع يد وحدة" to SIZE, "فحص السرعة" to GENERAL, "معايرة مقترحة" to TYPING, "إكمال العبارات" to TYPING
         )
         val card = ui.card()
         val results = LinearLayout(act).apply { orientation = VERTICAL }
@@ -171,12 +171,13 @@ class SettingsPage(
     /** صف اختيار من قائمة: يفتح نافذة، والخيار الحالي يظهر تحت العنوان */
     private fun choiceRow(
         card: LinearLayout, title: String, labels: List<String>,
-        get: () -> Int, set: (Int) -> Unit, rebuild: Boolean = false
+        get: () -> Int, set: (Int) -> Unit, rebuild: Boolean = false, explain: String? = null
     ) {
         lateinit var r: RowViews
         r = ui.row(title, labels[get().coerceIn(0, labels.size - 1)], ui.chevron()) {
-            AlertDialog.Builder(act, dialogTheme()).setTitle(title)
-                .setSingleChoiceItems(labels.toTypedArray(), get()) { d, i ->
+            val dlg = AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+            if (explain != null) dlg.setMessage(explain)
+            dlg.setSingleChoiceItems(labels.toTypedArray(), get()) { d, i ->
                     d.dismiss()
                     set(i)
                     if (rebuild) onRebuild() else { r.sub.text = labels[i]; onChange(false) }
@@ -234,7 +235,8 @@ class SettingsPage(
 
     private fun appearance(card: LinearLayout) {
         choiceRow(card, "وضع الثيم", listOf("حسب النظام", "فاتح", "داكن"),
-            { Prefs.themeMode(act) }, { Prefs.setThemeMode(act, it) }, rebuild = true)
+            { Prefs.themeMode(act) }, { Prefs.setThemeMode(act, it) }, rebuild = true,
+            explain = "حسب النظام يعني الكيبورد يتبع وضع الهاتف الليلي والنهاري تلقائياً")
 
         ui.add(card, themePicker())
 
@@ -256,7 +258,7 @@ class SettingsPage(
                 .show()
         }
         ui.add(card, bgRow.view)
-        choiceRow(card, "نوع الخط", Fonts.names, { Prefs.fontStyle(act) }, { Prefs.setFontStyle(act, it) })
+        choiceRow(card, "نوع الخط", Fonts.names, { Prefs.fontStyle(act) }, { Prefs.setFontStyle(act, it) }, explain = "خط الحروف على الأزرار. شكل بس، ما يأثر على الكتابة ولا السرعة")
     }
 
     private fun colorOptions(card: LinearLayout) {
@@ -275,8 +277,8 @@ class SettingsPage(
         genericColorRow(card, "لون Shift المفعّل", Prefs.shiftColor(act), c.pressed) { Prefs.setShiftColor(act, it) }
         genericColorRow(card, "لون حدود الأزرار", Prefs.keyBorderColor(act), c.text) { Prefs.setKeyBorderColor(act, it) }
         switchRow(card, "ظل الأزرار", "ظل خفيف تحت كل زر", Prefs.keyShadow(act)) { Prefs.setKeyShadow(act, it) }
-        sliderRow(card, "شفافية الأزرار", 30, 100, Prefs.keyAlpha(act), pct) { Prefs.setKeyAlpha(act, it) }
-        sliderRow(card, "شفافية خلفية الكيبورد", 30, 100, Prefs.bgAlpha(act), pct) { Prefs.setBgAlpha(act, it) }
+        sliderRow(card, "شفافية الأزرار", 30, 100, Prefs.keyAlpha(act), pct, sub = "شكد تبين الخلفية من ورا الأزرار. أقل = أزرار أشف") { Prefs.setKeyAlpha(act, it) }
+        sliderRow(card, "شفافية خلفية الكيبورد", 30, 100, Prefs.bgAlpha(act), pct, sub = "شكد يبين التطبيق اللي ورا الكيبورد. أقل = خلفية أشف") { Prefs.setBgAlpha(act, it) }
     }
 
     private fun advanced(card: LinearLayout) {
@@ -508,11 +510,20 @@ class SettingsPage(
     private fun dimensions() {
         for ((title, list) in Dimens.groups) section(title) { card ->
             for (d in list)
-                sliderRow(card, d.title, d.lo, d.hi, d.get(act), d::label, emoji = d.emoji) { d.set(act, it) }
+                sliderRow(card, d.title, d.lo, d.hi, d.get(act), d::label, emoji = d.emoji, sub = d.sub.ifEmpty { null }) { d.set(act, it) }
             // المحاذاة تخص الكيبورد كله فمكانها ويه أبعاده
             if (list.any { it.key == "width_pct" }) choiceRow(card, "محاذاة الكيبورد", listOf("وسط", "يسار", "يمين"),
-            { Prefs.align(act) }, { Prefs.setAlign(act, it) })
+            { Prefs.align(act) }, { Prefs.setAlign(act, it) },
+            explain = "مكان الكيبورد إذا عرضه أقل من الشاشة. إذا العرض 100% ما يفرق شي")
         }
+        val oneCard = ui.card()
+        switchRow(oneCard, "وضع يد وحدة",
+            "الكيبورد ينكمش لجهة وحدة حتى توصله بإبهام واحد. بالشريط الفارغ: الزر الفوق يوسّعه، والتحت يبدّل الجهة",
+            Prefs.oneHand(act), rebuild = true) { Prefs.setOneHand(act, it) }
+        if (Prefs.oneHand(act)) choiceRow(oneCard, "جهة وضع يد وحدة", listOf("يمين", "يسار"),
+            { Prefs.oneHandSide(act) }, { Prefs.setOneHandSide(act, it) }, rebuild = true,
+            explain = "الجهة اللي ينكمش إلها الكيبورد. اختر جهة إبهامك اللي تكتب بيه")
+        addView(oneCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
         val bigCard = ui.card()
         ui.add(bigCard, ui.row("أزرار كبيرة (للأصابع الكبيرة)",
             if (bigKeysOn()) "مفعّلة حالياً — اضغط للشرح أو الإلغاء"
@@ -521,8 +532,12 @@ class SettingsPage(
         }.view)
         addView(bigCard, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
         val card = ui.card()
-        ui.add(card, ui.row("رجّع القياسات للافتراضي", "الألوان والثيم ما تتغير", null, c.accent) {
-            Dimens.reset(act); onChange(false); onRebuild()
+        ui.add(card, ui.row("رجّع القياسات للافتراضي", "اضغط حتى تشوف شنو راح يرجع قبل التطبيق", null, c.accent) {
+            AlertDialog.Builder(act, dialogTheme()).setTitle("رجّع القياسات للافتراضي؟")
+                .setMessage("راح ترجع كل القياسات مثل ما كانت أول ما نصّبت الكيبورد: الارتفاع والعرض وعرض الأزرار والمسافة بينها واستدارتها وسمك حدودها وأحجام الحروف والإيموجي.\n\nالألوان والثيم وباقي الإعدادات ما تتغير.")
+                .setPositiveButton("إرجاع") { _, _ -> Dimens.reset(act); onChange(false); onRebuild() }
+                .setNegativeButton("إلغاء", null)
+                .show()
         }.view)
         addView(card, LayoutParams(MATCH, WRAP).apply { topMargin = act.dp(10) })
     }
@@ -532,7 +547,8 @@ class SettingsPage(
     private fun keyRows(card: LinearLayout) {
         switchRow(card, "صف الأرقام", "يظهر فوق الحروف", Prefs.numRow(act)) { Prefs.setNumRow(act, it) }
         choiceRow(card, "شكل الأرقام", listOf("إنكليزية 123", "عربية ١٢٣"),
-            { if (Prefs.arabicDigits(act)) 1 else 0 }, { Prefs.setArabicDigits(act, it == 1) })
+            { if (Prefs.arabicDigits(act)) 1 else 0 }, { Prefs.setArabicDigits(act, it == 1) },
+            explain = "شكل الأرقام بصف الأرقام ولوحة الرموز. القيمة نفسها، بس الرسم يختلف")
         switchRow(card, "مفتاح الإيموجي", "بالصف السفلي بجنب 🌐", Prefs.emojiKey(act)) { Prefs.setEmojiKey(act, it) }
     }
 
@@ -541,14 +557,15 @@ class SettingsPage(
         genericColorRow(card, "لون الحرف البديل", Prefs.hintColor(act), c.text) { Prefs.setHintColor(act, it) }
         ui.add(card, ui.row("الحروف البديلة", "غيّر ترتيبها أو انقلها لحرف ثاني", ui.chevron()) { pickAltLang() }.view)
         switchRow(card, "الضغط المطوّل على الحرف", "يفتح الحروف البديلة والتشكيل", Prefs.longPress(act), rebuild = true) { Prefs.setLongPress(act, it) }
-        if (Prefs.longPress(act)) sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }) { Prefs.setLongPressDelay(act, it) }
+        if (Prefs.longPress(act)) sliderRow(card, "مدة الضغط المطوّل", 200, 800, Prefs.longPressDelay(act), { "$it ms" }, sub = "شكد تبقى ضاغط على الحرف قبل ما تطلع بدائله. أقل = أسرع، بس ممكن تطلع بالغلط وانت تكتب بسرعة") { Prefs.setLongPressDelay(act, it) }
     }
 
     // ------------------------------------------------------------ الحافظة
 
     private fun clipboard(card: LinearLayout) {
         choiceRow(card, "مدة الاحتفاظ بالحافظة", listOf("دائماً", "يوم واحد", "أسبوع", "شهر"),
-            { Prefs.clipRetention(act) }, { Prefs.setClipRetention(act, it) })
+            { Prefs.clipRetention(act) }, { Prefs.setClipRetention(act, it) },
+            explain = "بعد هاي المدة تنحذف المنسوخات القديمة من الحافظة تلقائياً. المثبّتة تبقى")
         switchRow(card, "حفظ لقطات الشاشة بالحافظة", "كل لقطة شاشة تنحفظ تلقائياً بالحافظة حتى تلصقها وترسلها (يطلب إذن الصور؛ اختر «السماح بالكل»)", Prefs.clipScreenshots(act)) {
             Prefs.setClipScreenshots(act, it)
             if (it) (act as? SettingsActivity)?.askScreenshotPermission()
@@ -582,7 +599,13 @@ class SettingsPage(
             sub = "يزحّف نقطة اللمس يمين ويسار. إذا دائماً ينضغط الحرف اللي يسار قصدك زوّد بالموجب، والعكس بالسالب. إذا أخطاءك مرة يمين ومرة يسار خلّيه 0") { Prefs.setTouchOffsetX(act, it) }
         sliderRow(card, "معايرة اللمس فوق/تحت", -12, 12, Prefs.touchOffsetY(act), { "$it dp" },
             sub = "يزحّف نقطة اللمس فوق وتحت. إذا دائماً ينضغط حرف الصف اللي فوق قصدك زوّد بالموجب، وإذا اللي تحت بالسالب. إذا ما عندك انحراف ثابت خلّيه 0") { Prefs.setTouchOffsetY(act, it) }
-        sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }) { Prefs.setDeleteRepeatMs(act, it) }
+        switchRow(card, "تعلّم المعايرة من أخطائك",
+            "يلاحظ اتجاه انحراف ضغطاتك من التصحيحات، ومن يتأكد يقترح عليك قيمة معايرة جاهزة هنا — ما يغيّر شي بدون موافقتك",
+            Prefs.calLearn(act)) { Prefs.setCalLearn(act, it) }
+        ui.add(card, ui.row("معايرة مقترحة من أخطائك", calLearnStatus(), ui.chevron()) {
+            calLearnDialog()
+        }.view)
+        sliderRow(card, "سرعة تكرار الحذف", 25, 120, Prefs.deleteRepeatMs(act), { "$it ms" }, sub = "من تبقى ضاغط على ⌫، كل شكد ينحذف حرف. أقل = حذف أسرع") { Prefs.setDeleteRepeatMs(act, it) }
         switchRow(card, "الكتابة بالتمرير", "مرّر إصبعك على الحروف بدون ما ترفعه", Prefs.swipeTyping(act)) {
             Prefs.setSwipeTyping(act, it)
         }
@@ -592,8 +615,12 @@ class SettingsPage(
         switchRow(card, "التصحيح الذكي (مثل سامسونغ)", "إذا ضغطت حرفاً جار الحرف المقصود يخمّنه من الكلمة عند المسافة، ويمنع المسافة المزدوجة — ويظهر زر تراجع إذا غيّر شيئاً", Prefs.smartFix(act)) {
             Prefs.setSmartFix(act, it)
         }
+        switchRow(card, "إكمال العبارات المتكررة",
+            "إذا تكتب نفس العبارة هواي، يقترح تكملتها كلها بشريط الاقتراحات وتكتبها بضغطة وحدة. يتعلم من كتابتك ويبقى بجهازك بس",
+            Prefs.phraseSuggest(act)) { Prefs.setPhraseSuggest(act, it) }
         choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
-            { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) })
+            { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) },
+            explain = "اللغة اللي يفهمها المايك من تحجي. حسب لغة الكيبورد يعني تتبدل ويا تبديلك الحروف")
         ui.add(card, ui.row("القاموس الشخصي", "الكلمات اللي تعلمها الكيبورد منك — عدّلها أو احذفها", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
                 setText(Words.personalWords(act).joinToString("\n")); minLines = 6; gravity = Gravity.TOP
@@ -755,17 +782,18 @@ class SettingsPage(
     // ------------------------------------------------------------ الاهتزاز والصوت
 
     private fun feedback(card: LinearLayout) {
-        switchRow(card, "الاهتزاز عند الضغط", null, Prefs.vibrate(act), rebuild = true) {
+        switchRow(card, "الاهتزاز عند الضغط", "اهتزاز خفيف يأكد إن الضغطة وصلت", Prefs.vibrate(act), rebuild = true) {
             Prefs.setVibrate(act, it)
             if (it) Feedback.buzz(act, Prefs.vibStrength(act))
         }
         if (Prefs.vibrate(act)) choiceRow(card, "قوة الاهتزاز", listOf("خفيف", "متوسط", "قوي"),
-            { Prefs.vibStrength(act) - 1 }, { Prefs.setVibStrength(act, it + 1); Feedback.buzz(act, it + 1) })
+            { Prefs.vibStrength(act) - 1 }, { Prefs.setVibStrength(act, it + 1); Feedback.buzz(act, it + 1) },
+            explain = "قوة اهتزاز الضغطة. من تختار يهتز الهاتف حتى تحس بيها")
         switchRow(card, "صوت الضغط", "يشتغل إذا «أصوات اللمس» مفعّلة بإعدادات الجهاز", Prefs.sound(act), rebuild = true) {
             Prefs.setSound(act, it)
             if (it) Feedback.click(act, 0)
         }
-        if (Prefs.sound(act)) sliderRow(card, "مستوى الصوت", 10, 100, Prefs.soundVol(act), pct) { Prefs.setSoundVol(act, it) }
+        if (Prefs.sound(act)) sliderRow(card, "مستوى الصوت", 10, 100, Prefs.soundVol(act), pct, sub = "علو صوت ضغطة الزر") { Prefs.setSoundVol(act, it) }
     }
 
     // ------------------------------------------------------------ اللغات
@@ -775,9 +803,11 @@ class SettingsPage(
         ui.add(card, ui.row("لغات الكتابة", on, ui.chevron()) { onOpen(LANG_LIST) }.view)
         val startLabels = listOf("آخر لغة استخدمتها") + Layouts.all.map { it.name }
         choiceRow(card, "اللغة عند فتح الكيبورد", startLabels,
-            { Prefs.startLang(act) + 1 }, { Prefs.setStartLang(act, it - 1) })
+            { Prefs.startLang(act) + 1 }, { Prefs.setStartLang(act, it - 1) },
+            explain = "بأي لغة يفتح الكيبورد كل مرة. آخر لغة يعني يبقى على اللي تركته عليها")
         choiceRow(card, "طريقة تبديل اللغة", listOf("سحب المسافة + زر 🌐", "سحب المسافة فقط", "زر 🌐 فقط"),
-            { Prefs.langMode(act) }, { Prefs.setLangMode(act, it) })
+            { Prefs.langMode(act) }, { Prefs.setLangMode(act, it) },
+            explain = "سحب المسافة يمين ويسار يبدّل اللغة. إذا اخترت السحب فقط يختفي زر 🌐 وتكبر المسافة")
     }
 
     private fun languageList(card: LinearLayout) {
@@ -810,6 +840,108 @@ class SettingsPage(
             val title = "${item.label}  ${item.name}".let { if (item.label == item.name) item.name else it }
             ui.add(toolbarCard, ui.row(title, "المكان ${idx + 1} من اليسار", tools).view)
         }
+    }
+
+    /** حالة تعلّم المعايرة: أكو اقتراح جاهز لو بعده يجمع تصحيحات؟ */
+    private fun calCounts(): IntArray {
+        val sp = Prefs.sp(act)
+        return intArrayOf(
+            sp.getInt("cal_need_right", 0), sp.getInt("cal_need_left", 0),
+            sp.getInt("cal_need_down", 0), sp.getInt("cal_need_up", 0))
+    }
+
+    private fun calSuggestion(): Pair<Int, Int>? {
+        val (r, l, d, u) = calCounts()
+        var dx = 0; var dy = 0
+        if (r + l >= 6 && maxOf(r, l) * 100 >= (r + l) * 65) dx = if (r > l) 4 else -4
+        if (d + u >= 6 && maxOf(d, u) * 100 >= (d + u) * 65) dy = if (d > u) 4 else -4
+        return if (dx == 0 && dy == 0) null else dx to dy
+    }
+
+    private fun calLearnStatus(): String {
+        val total = calCounts().sum()
+        return if (calSuggestion() != null) "عندنا اقتراح جاهز من أخطائك — اضغط حتى تشوفه"
+        else "بعده يتعلم من تصحيحاتك ($total لحد هسه) — الاقتراح يجهز من يتأكد من الاتجاه"
+    }
+
+    private fun calLearnDialog() {
+        val (r, l, d, u) = calCounts()
+        val sug = calSuggestion()
+        val msg = buildString {
+            append("من التصحيحات اللي سواها الكيبورد لاحظنا اتجاه انحراف إصبعك:\n\n")
+            append("• ضغطت يسار الحرف المقصود: $r مرة\n")
+            append("• ضغطت يمين الحرف المقصود: $l مرة\n")
+            append("• ضغطت فوق الحرف المقصود: $u مرة\n")
+            append("• ضغطت تحت الحرف المقصود: $d مرة\n\n")
+            if (sug == null) append("بعد ما تأكدنا من اتجاه ثابت، فما عندنا اقتراح هسه. كمّل كتابة عادية وارجع بعد فترة.")
+            else {
+                append("الاقتراح: ")
+                if (sug.first != 0) append("معايرة يمين/يسار تصير ${Prefs.touchOffsetX(act) + sug.first} dp")
+                if (sug.first != 0 && sug.second != 0) append("، و")
+                if (sug.second != 0) append("معايرة فوق/تحت تصير ${Prefs.touchOffsetY(act) + sug.second} dp")
+                append(".\n\nإذا طبّقته يتصفّر العداد ويبدي يتعلم من جديد على المعايرة الجديدة.")
+            }
+        }
+        val b = AlertDialog.Builder(act, dialogTheme())
+            .setTitle("معايرة مقترحة من أخطائك")
+            .setMessage(msg)
+            .setNegativeButton("إغلاق", null)
+            .setNeutralButton("تصفير العداد") { _, _ ->
+                Prefs.sp(act).edit().remove("cal_need_right").remove("cal_need_left")
+                    .remove("cal_need_down").remove("cal_need_up").apply()
+                onRebuild()
+            }
+        if (sug != null) b.setPositiveButton("تطبيق الاقتراح") { _, _ ->
+            if (sug.first != 0) Prefs.setTouchOffsetX(act, Prefs.touchOffsetX(act) + sug.first)
+            if (sug.second != 0) Prefs.setTouchOffsetY(act, Prefs.touchOffsetY(act) + sug.second)
+            Prefs.sp(act).edit().remove("cal_need_right").remove("cal_need_left")
+                .remove("cal_need_down").remove("cal_need_up").apply()
+            Toast.makeText(act, "انطبّقت المعايرة المقترحة ✓", Toast.LENGTH_SHORT).show()
+            onChange(false); onRebuild()
+        }
+        b.show()
+    }
+
+    // ------------------------------------------------------------ فحص السرعة
+
+    private fun speedCheck(card: LinearLayout) {
+        ui.add(card, ui.row("فحص سرعة الاستجابة",
+            "يقيس زمن الضغطة والرسم والاقتراحات والتصحيح بالأرقام، حتى نعرف إذا أي تحديث بطّأ الكيبورد",
+            ui.chevron()) { speedDialog() }.view)
+    }
+
+    private fun speedDialog() {
+        fun bench(n: Int, f: () -> Unit): Double {
+            f()   // تسخين
+            val t0 = System.nanoTime()
+            repeat(n) { f() }
+            return (System.nanoTime() - t0) / 1000.0 / n   // ميكروثانية لكل مرة
+        }
+        val suggestUs = bench(200) { Words.suggest(act, "نرو") }
+        var flip = false
+        val smartUs = bench(100) { flip = !flip; Words.smartFix(act, if (flip) "للسوف" else "نرحع") }
+        val emojiUs = bench(200) { EmojiSearch.suggestFor("حب", 3) }
+        val nextUs = bench(200) { Words.suggestNext(act, "السلام") }
+        val sp = Prefs.sp(act)
+        val keyUs = if (KeyboardView.speedKeyUs > 0) KeyboardView.speedKeyUs else sp.getLong("speed_key_us", 0)
+        val drawUs = if (KeyboardView.speedDrawUs > 0) KeyboardView.speedDrawUs else sp.getLong("speed_draw_us", 0)
+        val samples = maxOf(KeyboardView.speedSamples, sp.getInt("speed_samples", 0))
+        fun ms(us: Double) = String.format(java.util.Locale.US, "%.3f", us / 1000.0)
+        val msg = buildString {
+            append("أقل رقم = أسرع. إطار الشاشة الواحد 16.7 مللي ثانية، فكل شي جوّه هذا الرقم ما تحس بيه.\n\n")
+            if (keyUs > 0) append("• تثبيت الضغطة فعلياً: ${ms(keyUs.toDouble())} مللي ثانية (متوسط $samples ضغطة)\n")
+            else append("• تثبيت الضغطة: بعد ما انقاس، اكتب شوية وارجع\n")
+            if (drawUs > 0) append("• رسم الكيبورد: ${ms(drawUs.toDouble())} مللي ثانية\n")
+            append("• اقتراحات الكلمات: ${ms(suggestUs)} مللي ثانية\n")
+            append("• اقتراح الكلمة التالية: ${ms(nextUs)} مللي ثانية\n")
+            append("• اقتراح الإيموجي: ${ms(emojiUs)} مللي ثانية\n")
+            append("• التصحيح الذكي (عند المسافة بس): ${ms(smartUs)} مللي ثانية")
+        }
+        AlertDialog.Builder(act, dialogTheme())
+            .setTitle("فحص سرعة الاستجابة")
+            .setMessage(msg)
+            .setPositiveButton("تمام", null)
+            .show()
     }
 
     // ------------------------------------------------------------ إعادة الضبط

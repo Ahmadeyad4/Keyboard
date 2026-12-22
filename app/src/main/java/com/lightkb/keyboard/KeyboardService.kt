@@ -178,6 +178,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                     undoInsert = typed + s
                     canUndo = true
                     Words.learn(this, fixed)
+                    recordCalShift(typed, fixed)
                     return
                 }
             }
@@ -220,7 +221,37 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             Words.learn(this, w)
             val prev = previousWord()
             if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
+            Words.learnPhrase(this, previousWords(3, w), w)
         }
+    }
+
+    /** يسجّل اتجاه انحراف الإصبع من كل تصحيح، حتى نقترح معايرة جاهزة بالإعدادات */
+    private fun recordCalShift(typed: String, fixed: String) {
+        if (!Prefs.calLearn(this)) return
+        val (dx, dy) = Words.correctionShift(typed, fixed) ?: return
+        val sp = Prefs.sp(this)
+        val e = sp.edit()
+        if (dx > 0) e.putInt("cal_need_right", sp.getInt("cal_need_right", 0) + 1)
+        if (dx < 0) e.putInt("cal_need_left", sp.getInt("cal_need_left", 0) + 1)
+        if (dy > 0) e.putInt("cal_need_down", sp.getInt("cal_need_down", 0) + 1)
+        if (dy < 0) e.putInt("cal_need_up", sp.getInt("cal_need_up", 0) + 1)
+        e.apply()
+    }
+
+    /** آخر كلمات قبل المؤشر (بدون الكلمة الحالية إذا بعدك تكتبها) */
+    private fun previousWords(limit: Int, current: String = ""): List<String> {
+        var before = currentInputConnection?.getTextBeforeCursor(160, 0)?.toString() ?: return emptyList()
+        if (current.isNotEmpty() && before.endsWith(current)) before = before.dropLast(current.length)
+        val words = ArrayList<String>()
+        var i = before.length
+        while (i > 0 && words.size < limit) {
+            while (i > 0 && !Words.isWordChar(before[i - 1])) i--
+            var j = i
+            while (j > 0 && Words.isWordChar(before[j - 1])) j--
+            if (j < i) words.add(0, before.substring(j, i))
+            i = j
+        }
+        return words
     }
 
     /** الكلمة اللي قبل الكلمة الحالية (أو قبل المؤشر إذا واقف بعد مسافة) */
@@ -250,9 +281,13 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (!Prefs.sp(this).getBoolean("suggest", true)) return emptyList()
         val w = cur
         if (w.isEmpty()) {
-            // اقتراح الكلمة التالية بعد آخر كلمة
-            val prev = previousWord()
-            return if (prev.isEmpty()) emptyList() else Words.suggestNext(this, prev)
+            // اقتراح الكلمة التالية، وقبلها تكملة عبارة متكررة إذا موجودة
+            val prevWords = previousWords(3)
+            val prev = prevWords.lastOrNull() ?: return emptyList()
+            val next = Words.suggestNext(this, prev)
+            if (!Prefs.phraseSuggest(this)) return next
+            val phrase = Words.phraseContinuation(this, prevWords) ?: return next
+            return (listOf(phrase) + next.filter { it != phrase.substringBefore(' ') }).take(3)
         }
         val list = Words.suggest(this, w)
         val short = Words.shortcut(this, w) ?: return list
@@ -312,12 +347,23 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         glideAlts = emptyList(); glideWord = ""
         val prev = previousWord()
+        val prevWords = previousWords(3, currentWord())
         ic.beginBatchEdit()
         ic.deleteSurroundingText(currentWord().length, 0)
         ic.commitText("$w ", 1)
         ic.endBatchEdit()
-        Words.learn(this, w)
-        if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
+        if (' ' in w) {
+            // تكملة عبارة: نتعلّم تسلسلها حتى تنقترح مرة ثانية
+            var ctx = prevWords
+            for (word in w.split(' ')) {
+                Words.learnPhrase(this, ctx, word)
+                ctx = (ctx + word).takeLast(3)
+            }
+        } else {
+            Words.learn(this, w)
+            if (prev.isNotEmpty()) Words.learnPair(this, prev, w)
+            Words.learnPhrase(this, prevWords, w)
+        }
     }
 
     /** الكتابة بالتمرير: نفك المسار لأفضل كلمة ونعرض بدائلها بالشريط */

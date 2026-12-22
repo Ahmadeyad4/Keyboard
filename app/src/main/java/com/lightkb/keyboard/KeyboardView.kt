@@ -69,6 +69,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             "fr" to "Français", "de" to "Deutsch", "es" to "Español", "ru" to "Русский", "hi" to "हिन्दी"
         )
         const val CAT = -100   // أزرار تبويبات الإيموجي: CAT - رقم التصنيف
+
+        // قياس سرعة حقيقي: متوسط زمن تثبيت الضغطة ورسم الكيبورد (ميكروثانية)
+        var speedKeyUs = 0L
+        var speedDrawUs = 0L
+        var speedSamples = 0
     }
 
     private var colors = Colors(ctx)
@@ -195,6 +200,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         lpDelayMs = Prefs.longPressDelay(context).toLong()
         delRepeatMs = Prefs.deleteRepeatMs(context).toLong()
         sugCol = Prefs.sugColor(context)
+        oneHandOn = Prefs.oneHand(context)
+        oneHandSide = Prefs.oneHandSide(context)
     }
 
     /** الزر المضغوط المعروض = زر آخر إصبع نزل وبعده ما تثبّت */
@@ -241,6 +248,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     // مساحة الكيبورد الفعلية (تصغر إذا اختار المستخدم عرضاً أقل من الشاشة)
     private var x0 = 0f
     private var contentW = 0f
+    // وضع يد وحدة: الكيبورد منكمش لجهة، والشريط الفارغ بيه زر توسيع وزر تبديل جهة
+    private var oneHandOn = false
+    private var oneHandSide = 0   // 0 يمين، 1 يسار
+    private var stripTouch = false
 
     // السحب على المسافة لتبديل اللغة
     private var spaceTrack = false
@@ -517,9 +528,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun layoutKeys(fullW: Float) {
-        val w = fullW * Prefs.widthPct(context) / 100f
+        val w = if (oneHandOn && !searching) fullW * 0.78f
+                else fullW * Prefs.widthPct(context) / 100f
         contentW = w
-        x0 = when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
+        x0 = if (oneHandOn && !searching) {
+            if (oneHandSide == 0) fullW - w else 0f
+        } else when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val scaleF = if (landscape) Prefs.landscapeScale(context) else Prefs.scale(context)
         val unit = context.dp(46) * scaleF * (if (searching) 0.9f else 1f)
@@ -580,6 +594,29 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
+        val t0 = System.nanoTime()
+        onDrawInner(c)
+        val us = (System.nanoTime() - t0) / 1000
+        speedDrawUs = if (speedDrawUs == 0L) us else (speedDrawUs * 15 + us) / 16
+    }
+
+    private fun drawOneHandStrip(c: Canvas) {
+        if (!oneHandOn || searching || width == 0) return
+        val stripW = width - contentW
+        if (stripW < context.dp(24)) return
+        val cx = if (oneHandSide == 0) stripW / 2 else width - stripW / 2
+        val r = minOf(stripW * 0.38f, context.dp(26).toFloat())
+        for ((cy, glyph) in listOf(totalH * 0.30f to "⤢", totalH * 0.70f to "⇄")) {
+            keyPaint.color = colors.special; keyPaint.alpha = 255
+            c.drawCircle(cx, cy, r, keyPaint)
+            textPaint.color = colors.text
+            textPaint.textSize = r * 1.1f
+            val fm = textPaint.fontMetrics
+            c.drawText(glyph, cx, cy - (fm.ascent + fm.descent) / 2, textPaint)
+        }
+    }
+
+    private fun onDrawInner(c: Canvas) {
         c.drawColor((bgAlpha shl 24) or (colors.bg and 0x00FFFFFF))
         bgBmp?.let { drawBg(c, it) }
         val fs = fontScale
@@ -681,6 +718,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             glidePaint.alpha = 255
         }
         drawDragging(c)
+        drawOneHandStrip(c)
         if (popupKey != null) drawPopup(c) else drawKeyPreview(c)
     }
 
@@ -695,7 +733,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         sugPaint.style = Paint.Style.FILL
         sugPaint.color = colors.text
         sugPaint.typeface = if (emoji) Typeface.DEFAULT else Typeface.create(textPaint.typeface, Typeface.BOLD)
-        sugPaint.textSize = h * (if (emoji) 0.55f else 0.46f)
+        sugPaint.textSize = h * when { emoji -> 0.55f; ' ' in k.label -> 0.36f; else -> 0.46f }
         val t = TextUtils.ellipsize(k.label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
         val m = sugPaint.fontMetrics
         c.drawText(t, rect.centerX() - sugPaint.measureText(t) / 2, rect.centerY() - (m.ascent + m.descent) / 2, sugPaint)
@@ -981,6 +1019,20 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
      * هاي هي حركة الكيبوردات السريعة: ما تنتظر رفع الإصبع الأول حتى تسجّل الثاني.
      */
     private fun commitPointer(id: Int) {
+        val t0 = System.nanoTime()
+        commitPointerInner(id)
+        val us = (System.nanoTime() - t0) / 1000
+        speedKeyUs = if (speedKeyUs == 0L) us else (speedKeyUs * 15 + us) / 16
+        if (++speedSamples % 50 == 0) {
+            Prefs.sp(context).edit()
+                .putLong("speed_key_us", speedKeyUs)
+                .putLong("speed_draw_us", speedDrawUs)
+                .putInt("speed_samples", speedSamples)
+                .apply()
+        }
+    }
+
+    private fun commitPointerInner(id: Int) {
         if (id == primaryId && gliding) {
             pointers[id] = null; committedIds += id
             val path = ArrayList(glideKeys)
@@ -1200,6 +1252,23 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         touchX = e.x; touchY = e.y
+        // شريط وضع يد وحدة الفارغ: فوق = توسيع لكيبورد كامل، تحت = تبديل الجهة
+        if (oneHandOn && !searching && width > 0) {
+            val inStrip = if (oneHandSide == 0) e.x < x0 else e.x > x0 + contentW
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && inStrip) {
+                stripTouch = true
+                Feedback.tap(this)
+                if (e.y < totalH / 2) Prefs.setOneHand(context, false)
+                else Prefs.setOneHandSide(context, 1 - oneHandSide)
+                rebuild()
+                return true
+            }
+            if (stripTouch) {
+                if (e.actionMasked == MotionEvent.ACTION_UP ||
+                    e.actionMasked == MotionEvent.ACTION_CANCEL) stripTouch = false
+                return true
+            }
+        }
         val pick = onPick
         if (pick != null) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {

@@ -25,6 +25,8 @@ object Words {
     private val map = HashMap<String, Int>()
     private val normMap = HashMap<String, Int>()   // كلمة موحّدة الهمزات -> أعلى وزن
     private val bigrams = HashMap<String, HashMap<String, Int>>()
+    private val phrases = HashMap<String, HashMap<String, Int>>()   // آخر كلمتين/ثلاث -> الكلمة التالية
+    private var dirtyPhrases = 0
     private var loaded = false
     private var dirty = 0
     private var dirtyPairs = 0
@@ -57,6 +59,7 @@ object Words {
 
     private fun file(c: Context) = File(c.filesDir, "words.txt")
     private fun pairFile(c: Context) = File(c.filesDir, "bigrams.txt")
+    private fun phraseFile(c: Context) = File(c.filesDir, "phrases.txt")
 
     private fun ensure(c: Context) {
         if (loaded) return
@@ -77,6 +80,22 @@ object Words {
             if (pairFile(c).exists()) pairFile(c).forEachLine {
                 val p = it.split('\t')
                 if (p.size == 3) bigrams.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
+            }
+        } catch (e: Exception) { }
+        // عبارات جاهزة حتى إكمال العبارة يشتغل من أول يوم
+        for (phrase in listOf("السلام عليكم ورحمة الله وبركاته", "صباح الخير شلونك اليوم",
+            "ان شاء الله باجر", "الحمد لله على السلامة", "كل عام وانت بخير",
+            "thank you very much", "see you tomorrow")) {
+            val ws = phrase.split(' ')
+            for (i in 2 until ws.size) {
+                val ctx = ws.subList(maxOf(0, i - 2), i).joinToString(" ")
+                phrases.getOrPut(ctx) { HashMap() }[ws[i]] = 3
+            }
+        }
+        try {
+            if (phraseFile(c).exists()) phraseFile(c).forEachLine {
+                val p = it.split('\t')
+                if (p.size == 3) phrases.getOrPut(p[0]) { HashMap() }[p[1]] = p[2].toIntOrNull() ?: 1
             }
         } catch (e: Exception) { }
         rebuildNorm()
@@ -133,13 +152,15 @@ object Words {
     }
 
     fun save(c: Context, force: Boolean = false) {
-        if (dirty == 0 && dirtyPairs == 0 && !force) return
-        dirty = 0; dirtyPairs = 0
+        if (dirty == 0 && dirtyPairs == 0 && dirtyPhrases == 0 && !force) return
+        dirty = 0; dirtyPairs = 0; dirtyPhrases = 0
         // نسخة سريعة من البيانات، والترتيب وكتابة الملفات بالخلفية حتى ما تعلّق الكتابة
         val mapCopy = HashMap(map)
         val pairsCopy = bigrams.mapValues { HashMap(it.value) }
+        val phrasesCopy = phrases.mapValues { HashMap(it.value) }
         val wordsFile = file(c)
         val pairsFile = pairFile(c)
+        val phrasesFile = phraseFile(c)
         saveExecutor.execute {
             try {
                 wordsFile.writeText(mapCopy.entries.sortedByDescending { it.value }.take(5000)
@@ -147,6 +168,9 @@ object Words {
                 val pairs = ArrayList<String>()
                 for ((prev, nexts) in pairsCopy) for ((next, n) in nexts) pairs += "$prev\t$next\t$n"
                 pairsFile.writeText(pairs.take(5000).joinToString("\n"))
+                val ph = ArrayList<String>()
+                for ((ctx, nexts) in phrasesCopy) for ((next, n) in nexts) ph += "$ctx\t$next\t$n"
+                phrasesFile.writeText(ph.take(5000).joinToString("\n"))
             } catch (e: Exception) { }
         }
     }
@@ -171,6 +195,43 @@ object Words {
         return direct?.entries?.sortedByDescending { it.value }?.map { it.key }?.take(3) ?: emptyList()
     }
 
+
+    /** يتعلم أن next تجي بعد آخر كلمتين/ثلاث، حتى يكمل عباراتك المتكررة */
+    fun learnPhrase(c: Context, prevWords: List<String>, next: String) {
+        ensure(c)
+        if (next.length < 2 || prevWords.size < 2) return
+        for (n in 2..3) {
+            if (prevWords.size < n) break
+            val ctx = prevWords.takeLast(n).joinToString(" ")
+            val m = phrases.getOrPut(ctx) { HashMap() }
+            m[next] = (m[next] ?: 0) + 1
+        }
+        if (++dirtyPhrases >= 5) save(c)
+    }
+
+    /**
+     * تكملة عبارة متكررة (كلمتين أو ثلاث) بعد آخر كلمات كتبتها، أو null.
+     * ما نقترح إلا إذا شفنا العبارة مرتين على الأقل، حتى ما نخمّن من مرة وحدة.
+     */
+    fun phraseContinuation(c: Context, prevWords: List<String>): String? {
+        ensure(c)
+        if (prevWords.size < 2) return null
+        val out = ArrayList<String>()
+        var ctx = prevWords.takeLast(3)
+        while (out.size < 3) {
+            var best: Pair<String, Int>? = null
+            for (n in 3 downTo 2) {
+                if (ctx.size < n) continue
+                val m = phrases[ctx.takeLast(n).joinToString(" ")] ?: continue
+                val top = m.entries.maxByOrNull { it.value } ?: continue
+                if (top.value >= 2) { best = top.key to top.value; break }
+            }
+            val next = best?.first ?: break
+            out += next
+            ctx = (ctx + next).takeLast(3)
+        }
+        return if (out.size >= 2) out.joinToString(" ") else null
+    }
 
     // ---------- التصحيح الذكي (مثل سامسونغ/Gboard) ----------
     // صفوف الحروف حتى نعرف جيران كل حرف على الكيبورد
@@ -197,6 +258,23 @@ object Words {
     }
 
     private fun neighbors(ch: Char): List<Char> = neighborCache[ch.lowercaseChar()] ?: emptyList()
+
+    /**
+     * اتجاه انحراف الإصبع من تصحيح واحد: (يمين/يسار، فوق/تحت) بقيم -1/0/1.
+     * إذا انضغط حرف يسار المقصود فالإصبع ينزل يساراً، والمعايرة الموجبة تزحّف اللمس يميناً.
+     */
+    fun correctionShift(typed: String, fixed: String): Pair<Int, Int>? {
+        if (typed.length != fixed.length) return null
+        val i = typed.indices.firstOrNull { typed[it] != fixed[it] } ?: return null
+        val a = keyPos[typed[i].lowercaseChar()] ?: return null
+        val b = keyPos[fixed[i].lowercaseChar()] ?: return null
+        if ((a.first < 3) != (b.first < 3)) return null
+        val ax = if (a.third > 1) a.second.toFloat() / (a.third - 1) else 0f
+        val bx = if (b.third > 1) b.second.toFloat() / (b.third - 1) else 0f
+        val dx = when { bx - ax > 0.03f -> 1; ax - bx > 0.03f -> -1; else -> 0 }
+        val dy = (b.first - a.first).coerceIn(-1, 1)
+        return if (dx == 0 && dy == 0) null else dx to dy
+    }
 
     /**
      * قوة معرفتنا بالكلمة: تطابق كامل أقوى، وبعده حذف سوابق شائعة (و، ال، لل، بال...)

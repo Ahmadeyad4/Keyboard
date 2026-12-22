@@ -40,6 +40,20 @@ object Prefs {
     fun align(c: Context) = getI(c, "align", 0, 0, 2)
     fun setAlign(c: Context, v: Int) = putI(c, "align", v, 0, 2)
 
+    /** وضع يد وحدة: الكيبورد ينكمش لجهة حتى يوصله إبهام واحد */
+    fun oneHand(c: Context) = getB(c, "one_hand", false)
+    fun setOneHand(c: Context, v: Boolean) = putB(c, "one_hand", v)
+    fun oneHandSide(c: Context) = getI(c, "one_hand_side", 0, 0, 1)   // 0 يمين، 1 يسار
+    fun setOneHandSide(c: Context, v: Int) = putI(c, "one_hand_side", v, 0, 1)
+
+    /** إكمال العبارات المتكررة بضغطة وحدة */
+    fun phraseSuggest(c: Context) = getB(c, "phrase_suggest", true)
+    fun setPhraseSuggest(c: Context, v: Boolean) = putB(c, "phrase_suggest", v)
+
+    /** تعلّم اتجاه انحراف اللمس من التصحيحات واقتراح معايرة */
+    fun calLearn(c: Context) = getB(c, "cal_learn", true)
+    fun setCalLearn(c: Context, v: Boolean) = putB(c, "cal_learn", v)
+
     // ======================= المظهر =======================
     /** 0 حسب النظام، 1 فاتح، 2 داكن */
     fun themeMode(c: Context) = getI(c, "theme_mode", 0, 0, 2)
