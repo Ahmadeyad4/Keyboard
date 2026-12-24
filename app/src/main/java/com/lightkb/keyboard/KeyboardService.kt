@@ -63,7 +63,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var calcValue = ""
 
     private val cm by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip() }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { handleClip(force = true) }
     private val shots by lazy {
         ScreenshotWatcher(this) { item -> refreshClip(); suggest(item) }
     }
@@ -150,6 +150,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 currentInputConnection?.getTextBeforeCursor(1, 0).isNullOrEmpty()
         kv.startInput(mode, cap, mode == 1 || cls == InputType.TYPE_CLASS_DATETIME)
         forgetDeleted()
+        handleClip()
         // المنسوخ يبقى معروض 3 دقايق
         if (System.currentTimeMillis() - suggestionAt > 180_000) suggestion = null
         kv.setSuggestion(suggestion)
@@ -753,7 +754,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         tbEdit.visibility = if (p === tbEdit) View.VISIBLE else View.GONE
         kv.visibility = if (p == null) View.VISIBLE else View.GONE
         if (p === gif) gif.ensureLoaded()
-        if (p === clip) clip.refresh()
+        if (p === clip) { handleClip(); clip.refresh() }
         if (p === stickers) stickers.refresh()
         if (p === tbEdit) tbEdit.refresh()
     }
@@ -761,7 +762,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 
     // ---------- الحافظة ----------
-    private fun handleClip() {
+    private var lastSeenClip = ""
+
+    private fun handleClip(force: Boolean = false) {
         try {
             val c = cm.primaryClip ?: return
             if (c.itemCount == 0) return
@@ -769,22 +772,33 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             // نتجاهل اللي مصنّف حساس (مثل كلمات السر من مدراء كلمات المرور)
             if (Build.VERSION.SDK_INT >= 26 &&
                 desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { suggest(null); return }
-            val item = c.getItemAt(0)
-            val uri = item.uri
-            if (uri != null) {
-                if (!desc.hasMimeType("image/*")) return
-                val mime = contentResolver.getType(uri) ?: "image/png"
-                Thread {
-                    val added = ClipStore.addImage(this, uri, mime)
-                    if (added != null) ui.post { refreshClip(); suggest(added) }
-                }.start()
-            } else {
-                val t = item.coerceToText(this)?.toString()
-                if (!t.isNullOrBlank()) {
-                    ClipStore.addText(this, t); refreshClip()
-                    suggest(ClipItem(0, ClipStore.TEXT, t, "text/plain", false))
-                }
+            // النص أولاً حتى لو النسخ بيه رابط هم (فيسبوك ينسخ التعليق ويا بيانات إضافية)
+            var text: String? = null
+            for (i in 0 until c.itemCount) {
+                val it = c.getItemAt(i)
+                val t = it.text?.toString()
+                if (!t.isNullOrBlank()) { text = t; break }
             }
+            if (text == null && (desc.hasMimeType("text/plain") || desc.hasMimeType("text/html"))) {
+                text = c.getItemAt(0).coerceToText(this)?.toString()
+            }
+            if (!text.isNullOrBlank()) {
+                if (!force && text == lastSeenClip) return
+                lastSeenClip = text
+                ClipStore.addText(this, text); refreshClip()
+                suggest(ClipItem(0, ClipStore.TEXT, text, "text/plain", false))
+                return
+            }
+            val item = c.getItemAt(0)
+            val uri = item.uri ?: return
+            if (!desc.hasMimeType("image/*")) return
+            if (!force && uri.toString() == lastSeenClip) return
+            lastSeenClip = uri.toString()
+            val mime = contentResolver.getType(uri) ?: "image/png"
+            Thread {
+                val added = ClipStore.addImage(this, uri, mime)
+                if (added != null) ui.post { refreshClip(); suggest(added) }
+            }.start()
         } catch (e: Exception) { }
     }
 
