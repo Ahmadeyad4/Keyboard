@@ -781,8 +781,9 @@ class SettingsPage(
         dialog.window?.setLayout(MATCH, WRAP)
     }
 
-    /** التشكيل يُعرض فوق تطويل حتى يبين */
-    private fun shown(ch: Char) = if (ch.code in 0x064B..0x065F) "\u0640$ch" else ch.toString()
+    /** التشكيل والتطويل يُعرضان مع دائرة منقّطة حتى يبينان */
+    private fun shown(ch: Char) =
+        if (ch.code in 0x064B..0x065F || ch.code == 0x0640) "\u25CC$ch" else ch.toString()
 
     // ------------------------------------------------------------ الاهتزاز والصوت
 

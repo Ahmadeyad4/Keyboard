@@ -106,15 +106,17 @@ object Prefs {
 
     /** الحروف البديلة لمفتاح (بعد تعديل المستخدم)، أولها هو اللي ينكتب بالضغط المطوّل */
     fun alts(c: Context, lang: Layouts.Lang, key: String): String {
-        // بدائل عربية جديدة مثل سامسونغ: نمسح التعديلات العربية القديمة مرة وحدة
-        // حتى ما تغطي على الجديدة (مثل ط كانت # بدل ) )
+        // بدائل جديدة (رموز إنكليزية مثل الصورة + همزة وتشكيل وتطويل بالعربية):
+        // نمسح التعديلات المحفوظة للغتين مرة وحدة حتى ما تغطي على الجديدة
         if (!altsMigrated) {
             altsMigrated = true
             val p = sp(c)
-            if (p.getInt("alts_defaults_v", 0) < 2) {
+            if (p.getInt("alts_defaults_v", 0) < 3) {
                 val e = p.edit()
-                for (k in p.all.keys) if (k.startsWith("alts_العربية_")) e.remove(k)
-                e.putInt("alts_defaults_v", 2).apply()
+                for (k in p.all.keys) {
+                    if (k.startsWith("alts_العربية_") || k.startsWith("alts_English_")) e.remove(k)
+                }
+                e.putInt("alts_defaults_v", 3).apply()
             }
         }
         return sp(c).getString("alts_${lang.name}_$key", null) ?: lang.alts[key] ?: ""

@@ -882,10 +882,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (sel != popupSel) { popupSel = sel; invalidate() }
     }
 
-    /** علامات التشكيل تُعرض فوق تطويل «ـ» حتى تنرسم بشكل صحيح، والمكتوب فعلياً العلامة فقط */
+    /** التشكيل والتطويل يُعرضان مع دائرة منقّطة حتى يبينان، والمكتوب فعلياً العلامة فقط */
     private fun altDisplay(t: String): String {
         val ch = t.firstOrNull() ?: return t
-        return if (ch.code in 0x064B..0x065F || ch.code == 0x0670) "\u0640$t" else t
+        return if (ch.code in 0x064B..0x065F || ch.code == 0x0670 || ch.code == 0x0640) "\u25CC$t" else t
     }
 
     private fun clearPopup() { popupKey = null; popupAlts = emptyList(); popupSel = -1 }
