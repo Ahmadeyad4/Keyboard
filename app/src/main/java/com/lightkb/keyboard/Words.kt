@@ -33,6 +33,7 @@ object Words {
 
     // كاشات سرعة: القاموس مرتّباً مع صورته الموحّدة، حتى الاقتراحات ما ترتّب القاموس كله مع كل حرف
     private var sortedCache: List<Triple<String, String, Int>> = emptyList()   // كلمة، موحّدة، وزن
+    private var byLength: Map<Int, List<Triple<String, String, Int>>> = emptyMap()
     private var sortedDirty = true
     private var lastSmartTyped: String? = null
     private var lastSmartResult: String? = null
@@ -42,6 +43,7 @@ object Words {
     private fun sortedWords(): List<Triple<String, String, Int>> {
         if (sortedDirty) {
             sortedCache = map.entries.sortedByDescending { it.value }.map { Triple(it.key, norm(it.key), it.value) }
+            byLength = sortedCache.groupBy { it.second.length }
             sortedDirty = false
         }
         return sortedCache
@@ -115,9 +117,15 @@ object Words {
     fun isWordChar(ch: Char) = ch.isLetter() || ch.code in 0x064B..0x065F
 
     /** يوحّد الهمزات حتى "احمد" تطابق "أحمد" */
-    private fun norm(s: String) = s.lowercase()
-        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
-        .replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
+    private fun norm(s: String): String {
+        // أغلب الكلمات ما تحتاج توحيداً: نرجعها كما هي بدل 8 نسخ نصية مع كل فحص
+        var need = false
+        for (ch in s) if (ch.isUpperCase() || ch in "أإآةىؤئ") { need = true; break }
+        if (!need) return s
+        return s.lowercase()
+            .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
+    }
 
     // ---------- الاختصارات: كل سطر "اختصار=النص" ----------
     fun shortcuts(c: Context): String =
@@ -166,7 +174,7 @@ object Words {
         mapChanged()
         val n = norm(w)
         if ((normMap[n] ?: 0) < (map[w] ?: 0)) normMap[n] = map[w] ?: 0
-        if (++dirty >= 5) save(c)
+        if (++dirty >= 25) save(c)   // الحفظ أيضاً عند إخفاء الكيبورد، فما نكتب ملفات كل 5 كلمات
     }
 
     fun save(c: Context, force: Boolean = false) {
@@ -202,7 +210,7 @@ object Words {
         bigramNorm.putIfAbsent(norm(prev), prev)
         val m = bigrams.getOrPut(prev) { HashMap() }
         m[next] = (m[next] ?: 0) + 2
-        if (++dirtyPairs >= 5) save(c)
+        if (++dirtyPairs >= 25) save(c)   // الحفظ أيضاً عند إخفاء الكيبورد، فما نكتب ملفات كل 5 كلمات
     }
 
     /** اقتراحات الكلمة التالية بعد prev */
@@ -224,7 +232,7 @@ object Words {
             val m = phrases.getOrPut(ctx) { HashMap() }
             m[next] = (m[next] ?: 0) + 1
         }
-        if (++dirtyPhrases >= 5) save(c)
+        if (++dirtyPhrases >= 25) save(c)   // الحفظ أيضاً عند إخفاء الكيبورد، فما نكتب ملفات كل 5 كلمات
     }
 
     /**
@@ -303,33 +311,28 @@ object Words {
     private val SUFFIXES = listOf("ها", "هم", "هن", "كم", "كن", "نا", "ني", "ي", "ه", "ك")
 
     private fun knownScore(word: String): Int {
+        // نفس النتيجة بدون HashMap ونسخ مع كل مرشح: أعلى نتيجة بين الصور
+        // (الأصلية، وبدون سابقة، وبدون لاحقة، وبدونهما) مع غرامة طول المحذوف.
+        // التصحيح الذكي ينادي هاي الدالة عشرات المرات مع كل حرف.
         val w = norm(word)
-        val variants = HashMap<String, Int>()
-        variants[w] = 0
-        for (p in PREFIXES) {
-            if (w.startsWith(p) && w.length - p.length >= 2) {
-                val v = w.substring(p.length)
-                if ((variants[v] ?: 99) > p.length) variants[v] = p.length
-            }
-        }
-        for ((base, pen) in HashMap(variants)) {
+        var best = -99
+        fun consider(base: String, pen: Int) {
+            val f = normMap[base]
+            if (f != null) { val sc = f * 10 - pen * 5; if (sc > best) best = sc }
             for (suf in SUFFIXES) {
                 if (base.endsWith(suf) && base.length - suf.length >= 3) {
-                    val v = base.substring(0, base.length - suf.length)
-                    val np = pen + suf.length
-                    if ((variants[v] ?: 99) > np) variants[v] = np
+                    val f2 = normMap[base.substring(0, base.length - suf.length)] ?: continue
+                    val sc = f2 * 10 - (pen + suf.length) * 5
+                    if (sc > best) best = sc
                 }
             }
         }
-        var best = -99
-        for ((v, pen) in variants) {
-            val f = normMap[v] ?: continue
-            val score = f * 10 - pen * 5
-            if (score > best) best = score
+        consider(w, 0)
+        for (p in PREFIXES) {
+            if (w.startsWith(p) && w.length - p.length >= 2) consider(w.substring(p.length), p.length)
         }
         return best
     }
-
     /**
      * يخمّن الكلمة المقصودة إذا نزل الإصبع على حرف جار الحرف الصح (أو حرف زايد/ناقص/متبدّل)،
      * مثل ما يسوي سامسونغ وGboard. متحفّظ عمداً: الكلمة المعروفة ما تتغيّر، والمرشح لازم يكون
@@ -390,8 +393,9 @@ object Words {
                 bases += pre to typed.substring(pre.length)
             for ((pre, baseWord) in bases) {
                 val nb = norm(baseWord)
-                for ((word, nw, freq) in sortedWords()) {
-                    if (nw.length != nb.length || freq < 2) continue
+                sortedWords()   // يبني فهرس الطول إذا تغيّر القاموس
+                for ((word, nw, freq) in byLength[nb.length].orEmpty()) {
+                    if (freq < 2) continue
                     var diffs = 0; var ok = true
                     for (i in nb.indices) if (nb[i] != nw[i]) {
                         diffs++

@@ -50,7 +50,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     class Key(var label: String, val code: Int = 0, val weight: Float = 1f, val icon: String? = null) { val r = RectF() }
-    class Row(val keys: List<Key>, val fill: Boolean, val hf: Float)
+    class Row(var keys: List<Key>, val fill: Boolean, val hf: Float)
 
     companion object {
         const val SHIFT = -1; const val DEL = -2; const val ENTER = -3; const val SPACE = -4
@@ -116,7 +116,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             dragId = toolId(k); dragX = touchX
             pointers[primaryId] = null; committedIds += primaryId; refreshPressed()
             hd.removeCallbacks(longPress)
-            Feedback.tap(this); invalidate()
+            Feedback.tap(this); invalidateTouch()
         }
     }
     private fun isTool(k: Key) = k.icon != null && k.code != MORE && k.code != TOGGLE && k.code != SETTINGS
@@ -140,7 +140,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     fun setBar(w: List<String>, e: List<String>) {
         if (w == words && e == emojis) return
         words = w; emojis = e; forceTools = false
-        if (!searching && mode == 0 && updateBarInPlace()) { invalidate(); return }
+        if (!searching && mode == 0 && updateBarInPlace()) { invalidateBar(); return }
         if (!searching && mode == 0) {
             val oldH = totalH
             build(); if (width > 0) layoutKeys(width.toFloat())
@@ -210,6 +210,36 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         pressed = pointers.values.lastOrNull { it != null }
     }
 
+    // إعادة رسم جزئية: بس منطقة الزر المضغوط وفقاعة المعاينة فوقه، بدل رسم
+    // الكيبورد كله مع كل نزول/رفع إصبع — الرسم الكامل المتكرر أثناء الكتابة
+    // يستهلك معالجاً وبطارية ويسخّن الجهاز بدون داعٍ.
+    private var drawnPressed: Key? = null
+    private fun invalidateKeyArea(k: Key?) {
+        if (k == null || width == 0) return
+        val padX = maxOf(k.r.width() * 0.4f, context.dp(14).toFloat())
+        val top = if (k.code == 0 && k.label.length == 1) k.r.top - context.dp(70) else k.r.top
+        invalidate(
+            (k.r.left - padX).toInt().coerceAtLeast(0),
+            top.toInt().coerceAtLeast(0),
+            (k.r.right + padX).toInt().coerceAtMost(width),
+            (k.r.bottom + gap).toInt().coerceAtMost(height)
+        )
+    }
+    /** يناديها مسار اللمس بدل invalidate() الكاملة: يرسم الزر القديم والجديد بس */
+    private fun invalidateTouch() {
+        if (popupKey != null || gliding || dragId != null) { invalidate(); drawnPressed = pressed; return }
+        invalidateKeyArea(drawnPressed)
+        if (pressed !== drawnPressed) invalidateKeyArea(pressed)
+        drawnPressed = pressed
+    }
+    /** شريط الاقتراحات تغيّر: نرسم صف الشريط بس، مو الكيبورد كله */
+    private fun invalidateBar() {
+        val row = rows.firstOrNull { r -> r.keys.any { isSug(it) } }
+        if (row == null || width == 0) { invalidate(); return }
+        val bottom = row.keys.maxOf { it.r.bottom }
+        invalidate(0, 0, width, (bottom + gap).toInt().coerceAtMost(height))
+    }
+
     // الضغط المطوّل: نافذة البدائل تُرسم فوق الحرف
     private var popupKey: Key? = null
     private var popupAlts: List<String> = emptyList()
@@ -227,7 +257,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (pressed?.code == SETTINGS) {
             pointers[primaryId] = null; committedIds += primaryId; refreshPressed()   // حتى رفع الإصبع ما يفتح اللوحة الصغيرة
             Feedback.tap(this)
-            invalidate()
+            invalidateTouch()
             l.onSettingsLong()
         }
     }
@@ -402,14 +432,26 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
      * الكيبورد كله وتخطيطه مع كل حرف — هذا كان أثقل شي أثناء الكتابة السريعة.
      */
     private fun updateBarInPlace(): Boolean {
-        if (suggestion != null) return false
+        if (suggestion != null || width == 0) return false
         val row = rows.firstOrNull { r -> r.keys.any { isSug(it) } } ?: return false
+        if (words.isEmpty() && emojis.isEmpty()) return false   // الرجوع لشريط الأدوات يحتاج بناءً
         val withToggle = row.keys.any { it.code == TOGGLE }
-        if ((words.isEmpty() && emojis.isEmpty()) != row.keys.none { isSug(it) }) return false
         val fresh = sugRow(withToggle).keys
-        if (fresh.size != row.keys.size) return false
-        for (i in fresh.indices) if (fresh[i].code != row.keys[i].code) return false
-        for (i in fresh.indices) row.keys[i].label = fresh[i].label
+        // نفس العدد: نبدّل التسميات بمكانها. عدد مختلف: نبدّل مفاتيح صف الشريط
+        // ونعيد تخطيط هذا الصف وحده — بدل build() كاملة (قراءات إعدادات ومسح
+        // كاش التلميحات وإعادة إنشاء كل الأزرار) مع كل حرف يتغيّر بيه عدد الاقتراحات.
+        if (fresh.size == row.keys.size && fresh.indices.all { fresh[it].code == row.keys[it].code }) {
+            for (i in fresh.indices) row.keys[i].label = fresh[i].label
+            return true
+        }
+        val top = row.keys.minOf { it.r.top }
+        val bottom = row.keys.maxOf { it.r.bottom }
+        if (bottom <= top) return false
+        row.keys = fresh
+        val sum = fresh.sumOf { it.weight.toDouble() }.toFloat()
+        val uw = contentW / sum
+        var x = x0
+        for (k in fresh) { k.r.set(x, top, x + k.weight * uw, bottom); x += k.weight * uw }
         return true
     }
 
@@ -1056,7 +1098,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             gliding = false; glideKeys.clear(); glidePts.clear()
             Feedback.tap(this)
             if (path.size >= 2) l.onGlide(path)
-            refreshPressed(); invalidate(); return
+            refreshPressed(); invalidateTouch(); return
         }
         val k = pointers[id] ?: return
         pointers[id] = null
@@ -1074,7 +1116,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                     emit(alts[sel])
                     if (shift == 1) shift = 0
                 } else fire(pk)
-                refreshPressed(); invalidate(); return
+                refreshPressed(); invalidateTouch(); return
             }
             glideKeys.clear(); glidePts.clear()
             if (spaceTrack) {
@@ -1082,12 +1124,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 spaceTrack = false; spaceSwiped = false; cursorMode = false
                 hd.removeCallbacks(cursorStart)
                 if (!swiped) fire(k)
-                refreshPressed(); invalidate(); return
+                refreshPressed(); invalidateTouch(); return
             }
         }
         if (k.code != DEL) fire(k)   // الحذف صار وقت النزول/الدخول على ⌫
         refreshPressed()
-        invalidate()
+        invalidateTouch()
     }
 
     /** نزول إصبع جديد يثبّت أزرار الأصابع اللي قبله فوراً حتى يبقى ترتيب الحروف صحيح */
@@ -1126,7 +1168,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (spaceTrack) hd.postDelayed(cursorStart, 350)
         }
         refreshPressed()
-        invalidate()
+        invalidateTouch()
     }
 
     private fun pointerUp(id: Int) {
@@ -1136,7 +1178,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             pointers.remove(id); committedIds.remove(id)
             primaryId = pointers.keys.firstOrNull() ?: -1
             build(); if (width > 0) layoutKeys(width.toFloat())
-            refreshPressed(); invalidate(); return
+            refreshPressed(); invalidateTouch(); return
         }
         commitPointer(id)
         pointers.remove(id); committedIds.remove(id)
@@ -1148,7 +1190,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         if (pointers.isEmpty()) { primaryId = -1; delId = -1 }
         refreshPressed()
-        invalidate()
+        invalidateTouch()
     }
 
     /** حركة إصبع عادية: انزلاق للتصحيح مع اهتزاز خفيف عند تبدّل الحرف حتى تحس بيه */
@@ -1161,7 +1203,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 pointers[id] = h
                 Feedback.tap(this, h.code); onKeyEntered(id, h, x)
                 if (id == primaryId) armLongPress(h)
-                refreshPressed(); invalidate()
+                refreshPressed(); invalidateTouch()
             }
             return
         }
@@ -1171,7 +1213,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (current.code == DEL && delId == id) { hd.removeCallbacks(repeat); delId = -1 }
             if (h != null) { Feedback.tap(this, h.code); onKeyEntered(id, h, x) }
             if (id == primaryId) armLongPress(h)
-            refreshPressed(); invalidate()
+            refreshPressed(); invalidateTouch()
         } else if (id == primaryId && lpArmed &&
             (abs(x - armX) > context.dp(10) || abs(y - armY) > context.dp(10))) {
             // إصبع يتحرك: نأجّل الضغط المطوّل لين يثبت، حتى ما تفتح البدائل وانت تنزلق للتصحيح
