@@ -913,6 +913,26 @@ class SettingsPage(
         ui.add(card, ui.row("فحص سرعة الاستجابة",
             "يقيس زمن الضغطة والرسم والاقتراحات والتصحيح بالأرقام، حتى نعرف إذا أي تحديث بطّأ الكيبورد",
             ui.chevron()) { speedDialog() }.view)
+        ui.add(card, ui.row("آخر خطأ مسجل",
+            "إذا علّق الكيبورد أو طلع خطأ، آخر خطأ ينحفظ هنا حتى ترسله للمطور",
+            ui.chevron()) { crashDialog() }.view)
+    }
+
+    private fun crashDialog() {
+        val txt = CrashLog.last(act)
+        AlertDialog.Builder(act, dialogTheme())
+            .setTitle("آخر خطأ مسجل")
+            .setMessage(txt ?: "ما مسجل أي خطأ لحد هسه ✓")
+            .apply {
+                if (txt != null) setPositiveButton("نسخ الخطأ") { _, _ ->
+                    val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("error", txt))
+                    Toast.makeText(act, "اننسخ، الصقه وارسله", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun speedDialog() {

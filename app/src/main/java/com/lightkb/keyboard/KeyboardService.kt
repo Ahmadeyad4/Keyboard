@@ -70,6 +70,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         UpdateJob.schedule(this)
         cm.addPrimaryClipChangedListener(clipListener)
         shots.start()
@@ -268,10 +269,16 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         return if (j < i) before.substring(j, i) else ""
     }
 
+    private var lastSelSig = ""
+
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) {
         super.onUpdateSelection(a, b, c, d, e, f)
         if (::kv.isInitialized) {
             val cur = if (c == d) currentWord() else ""
+            // بعض التطبيقات (وهونر خصوصاً) تكرر نفس التحديث: ما نعيد حساب الشريط إذا ما تغير شي
+            val sig = "$c|$d|$cur|${reviewItems.size}|${glideAlts.size}|$canUndo"
+            if (sig == lastSelSig) return
+            lastSelSig = sig
             kv.setBar(wordBar(c != d, cur), emojiBar(c != d, cur))
         }
     }

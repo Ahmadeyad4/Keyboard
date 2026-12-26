@@ -63,15 +63,21 @@ object ClipStore {
         lastId = maxOf(items.maxOfOrNull { it.id } ?: 0L, groups.maxOfOrNull { it.id } ?: 0L)
     }
 
+    private val saveExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     @Synchronized private fun save(ctx: Context) {
+        // الكتابة على القرص بالخلفية حتى ما تعلّق الكتابة/فتح الكيبورد على الأجهزة الضعيفة
         try {
             val a = JSONArray()
             for (c in items) a.put(JSONObject().put("id", c.id).put("type", c.type)
                 .put("data", c.data).put("mime", c.mime).put("pinned", c.pinned).put("group", c.group))
-            jsonFile(ctx).writeText(a.toString())
             val g = JSONArray()
             for (x in groups) g.put(JSONObject().put("id", x.id).put("name", x.name))
-            groupsFile(ctx).writeText(g.toString())
+            val itemsTxt = a.toString(); val groupsTxt = g.toString()
+            val jf = jsonFile(ctx); val gf = groupsFile(ctx)
+            saveExec.execute {
+                try { jf.writeText(itemsTxt); gf.writeText(groupsTxt) } catch (e: Exception) { }
+            }
         } catch (e: Exception) { }
     }
 

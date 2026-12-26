@@ -729,6 +729,16 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (popupKey != null) drawPopup(c) else drawKeyPreview(c)
     }
 
+    private var boldTf: Typeface? = null
+    private var boldTfBase: Typeface? = null
+    private fun boldTypeface(): Typeface {
+        if (boldTf == null || boldTfBase !== textPaint.typeface) {
+            boldTfBase = textPaint.typeface
+            boldTf = Typeface.create(textPaint.typeface, Typeface.BOLD)
+        }
+        return boldTf!!
+    }
+
     /** اقتراح كلمة/إيموجي: نص بدون خلفية، وفاصل رفيع بينه وبين اللي قبله */
     private fun drawSug(c: Canvas, k: Key) {
         val h = rect.height()
@@ -739,7 +749,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         sugPaint.style = Paint.Style.FILL
         sugPaint.color = colors.text
-        sugPaint.typeface = if (emoji) Typeface.DEFAULT else Typeface.create(textPaint.typeface, Typeface.BOLD)
+        sugPaint.typeface = if (emoji) Typeface.DEFAULT else boldTypeface()
         sugPaint.textSize = h * when { emoji -> 0.55f; ' ' in k.label -> 0.36f; else -> 0.46f }
         val t = TextUtils.ellipsize(k.label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
         val m = sugPaint.fontMetrics

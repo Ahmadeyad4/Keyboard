@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
+import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,4 +59,35 @@ class SearchIconView(ctx: Context, private val color: Int) : View(ctx) {
     override fun onDraw(c: Canvas) {
         drawMagnifier(c, width / 2f, height / 2f, minOf(width, height) * 0.5f, color)
     }
+}
+
+
+/** يسجّل آخر خطأ قاتل بملف حتى المستخدم يگدر يرسله من الإعدادات ← عام */
+object CrashLog {
+    private var installed = false
+    fun install(ctx: Context) {
+        if (installed) return
+        installed = true
+        val app = ctx.applicationContext
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val txt = buildString {
+                    append("الوقت: ").append(java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
+                        .format(java.util.Date())).append('\n')
+                    append("الجهاز: ").append(android.os.Build.MANUFACTURER).append(' ')
+                        .append(android.os.Build.MODEL)
+                        .append(" (Android ").append(android.os.Build.VERSION.RELEASE)
+                        .append(", SDK ").append(android.os.Build.VERSION.SDK_INT).append(")\n")
+                    append("الإصدار: ").append(BuildConfig.VERSION_NAME).append('\n')
+                    append(e.stackTraceToString().take(4000))
+                }
+                File(app.filesDir, "crash.txt").writeText(txt)
+            } catch (_: Throwable) { }
+            prev?.uncaughtException(t, e)
+        }
+    }
+    fun last(ctx: Context): String? = try {
+        File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
+    } catch (_: Throwable) { null }
 }

@@ -38,6 +38,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        CrashLog.install(this)
         val check = intent.getBooleanExtra("check", false)
         page = b?.getInt("page") ?: if (check) SettingsPage.GENERAL else SettingsPage.MAIN
         buildUi()
