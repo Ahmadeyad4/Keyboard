@@ -134,7 +134,7 @@ object Words {
     // ---------- الاختصارات: كل سطر "اختصار=النص" ----------
     fun shortcuts(c: Context): String =
         Prefs.sp(c).getString("shortcuts", null)
-            ?: "سع=السلام عليكم ورحمة الله\nتاريخ={التاريخ}\nوقت={الوقت}"
+            ?: "سع=السلام عليكم ورحمة الله\nتاريخ={التاريخ}\nوقت={الوقت}\nاليوم={اليوم}"
 
     private var shortcutsRaw: String? = null
     private var shortcutsParsed: List<Pair<String, String>> = emptyList()
@@ -153,6 +153,8 @@ object Words {
     }
 
     /** متغيرات الاختصارات: {التاريخ} {الوقت} {اليوم} تتحول لقيمتها الحالية وقت الكتابة */
+    fun expandVars(text: String): String = expandShortcutVars(text)
+
     private fun expandShortcutVars(text: String): String {
         if ('{' !in text) return text
         val now = java.util.Date()

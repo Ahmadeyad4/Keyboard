@@ -289,6 +289,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (reviewItems.isNotEmpty()) return reviewItems.take(3).map { "${it.first}: ${it.second}" }
         if (glideAlts.isNotEmpty()) return glideAlts
         emailSuggestions()?.let { return it }
+        varSuggestions()?.let { return it }
         val w = cur
         if (w.isEmpty()) {
             // الحاسبة مستقلة: نتيجتها تطلع حتى لو اقتراح الكلمات مطفي
@@ -355,6 +356,17 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             }
         }
         return out.take(3).ifEmpty { null }
+    }
+
+    // كتابة {اليوم} أو {التاريخ} أو {الوقت} مباشرة: نقترح قيمتها الحالية
+    private var varTyped = ""
+
+    private fun varSuggestions(): List<String>? {
+        val before = currentInputConnection?.getTextBeforeCursor(30, 0)?.toString() ?: return null
+        val vars = listOf("{اليوم}", "{التاريخ}", "{الوقت}", "{التاريخ والوقت}", "{day}", "{date}", "{time}")
+        val v = vars.firstOrNull { before.endsWith(it) } ?: run { varTyped = ""; return null }
+        varTyped = v
+        return listOf(Words.expandVars(v))
     }
 
     private var learnedEmailCache: MutableList<String>? = null
@@ -598,6 +610,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             glideWord = w
             Words.learn(this, w)
             kv.setBar(wordBar(false), emojiBar(false))
+            return
+        }
+        if (varTyped.isNotEmpty()) {
+            val typed = varTyped; varTyped = ""
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText(w, 1)
+            ic.endBatchEdit()
             return
         }
         if (emailTyped.isNotEmpty() && '@' in w) {
