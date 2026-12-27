@@ -326,12 +326,19 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if ('@' !in token) { emailTyped = ""; return null }
         val user = token.substringBefore('@')
         val after = token.substringAfter('@')
-        if (user.isEmpty() || after.contains('.') && after.substringAfter('.').length >= 2) {
+        if (user.isEmpty()) { emailTyped = ""; return null }
+        if (after.contains('.') && after.substringAfter('.').length >= 2) {
+            // إيميل مكتوب كامل: نتعلمه حتى نقترحه مرة الجاية
+            learnEmail(token.lowercase())
             emailTyped = ""; return null
         }
         emailTyped = token
         val out = ArrayList<String>()
-        // إيميلات موجودة بالهاتف (جهات الاتصال) تطابق اللي كتبه
+        // الإيميلات المتعلمة أولاً، بعدها جهات الاتصال، بعدها النطاقات الجاهزة
+        for (e in learnedEmails()) {
+            if (e.startsWith(token, ignoreCase = true) && e.length > token.length) out += e
+            if (out.size >= 3) break
+        }
         for (e in loadContactEmails()) {
             if (e.startsWith(token, ignoreCase = true) && e.length > token.length) out += e
             if (out.size >= 3) break
@@ -348,6 +355,31 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             }
         }
         return out.take(3).ifEmpty { null }
+    }
+
+    private var learnedEmailCache: MutableList<String>? = null
+
+    /** الإيميلات المتعلمة محفوظة بملف على الجهاز فقط، الأحدث أولاً */
+    private fun learnedEmails(): MutableList<String> {
+        learnedEmailCache?.let { return it }
+        val list = ArrayList<String>()
+        try {
+            val f = java.io.File(filesDir, "emails.txt")
+            if (f.exists()) f.forEachLine { val e = it.trim(); if (e.isNotEmpty() && e !in list) list += e }
+        } catch (e: Exception) { }
+        learnedEmailCache = list
+        return list
+    }
+
+    private fun learnEmail(email: String) {
+        val e = email.trim().lowercase()
+        if ('@' !in e || '.' !in e.substringAfter('@')) return
+        val list = learnedEmails()
+        if (list.firstOrNull() == e) return
+        list.remove(e); list.add(0, e)
+        while (list.size > 50) list.removeAt(list.lastIndex)
+        val txt = list.joinToString("\n")
+        Thread { try { java.io.File(filesDir, "emails.txt").writeText(txt) } catch (_: Exception) { } }.start()
     }
 
     private fun loadContactEmails(): List<String> {
@@ -564,6 +596,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         if (emailTyped.isNotEmpty() && '@' in w) {
             val typed = emailTyped; emailTyped = ""
+            learnEmail(w)""
             ic.beginBatchEdit()
             ic.deleteSurroundingText(typed.length, 0)
             ic.commitText(w, 1)
