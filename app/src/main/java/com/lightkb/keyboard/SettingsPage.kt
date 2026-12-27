@@ -629,6 +629,30 @@ class SettingsPage(
         switchRow(card, "الكتابة الصوتية بالعراقي",
             "محرك التعرف يرجّع كلامك فصحى، فهذا الخيار يحوّل الكلمات الفصيحة لعراقية قبل ما تنكتب: ماذا تصير شنو، كيف تصير شلون، الآن تصير هسه",
             Prefs.voiceIraqi(act)) { Prefs.setVoiceIraqi(act, it) }
+        switchRow(card, "المايك بجانب المسافة 🎤",
+            "يطلع زر مايك بالصف الأسفل بجانب زر المسافة حتى توصله بسرعة، بدل ما تدوّر عليه بشريط الأدوات فوق",
+            Prefs.micBottom(act)) { Prefs.setMicBottom(act, it) }
+        ui.add(card, ui.row("إضافة كلمات للاقتراحات",
+            "اكتب كلماتك الخاصة (أسماء، كلمات عراقية) وراح تطلع باقتراحات الكلمات من تبدي تكتبها",
+            ui.chevron()) {
+            val input = android.widget.EditText(act).apply {
+                minLines = 4; gravity = Gravity.TOP
+                hint = "كلمة بكل سطر، مثال:\nشلونك\nهسه\nكلش"
+            }
+            AlertDialog.Builder(act, dialogTheme())
+                .setTitle("إضافة كلمات للاقتراحات")
+                .setMessage("كلمة بكل سطر. تنضاف لقاموسك الشخصي وتطلع بالاقتراحات.")
+                .setView(input)
+                .setPositiveButton("إضافة") { _, _ ->
+                    val add = input.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    if (add.isNotEmpty()) {
+                        Words.setPersonal(act, Words.personalWords(act) + add)
+                        Toast.makeText(act, "انضافت ${add.size} كلمة للاقتراحات ✓", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }.view)
         ui.add(card, ui.row("القاموس الشخصي", "الكلمات اللي تعلمها الكيبورد منك — عدّلها أو احذفها", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
                 setText(Words.personalWords(act).joinToString("\n")); minLines = 6; gravity = Gravity.TOP

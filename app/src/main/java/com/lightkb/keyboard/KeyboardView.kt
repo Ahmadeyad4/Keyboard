@@ -565,12 +565,15 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         // زر 🌐 يختفي إذا التبديل بالسحب فقط أو إذا لغة وحدة مفعّلة، والمسافة تتوسّع
         val globe = langMode != 1 && Prefs.enabledLangs(context).size > 1
         val emo = !searching && Prefs.emojiKey(context)
+        val mic = !searching && Prefs.micBottom(context)
         val keys = ArrayList<Key>()
         keys += first
         if (globe) keys += Key("🌐", LANG)
         if (emo) keys += Key("😊", EMOJI)
-        val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (emo) 1f else 0f)
+        val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (emo) 1f else 0f) +
+            (if (mic) 1f else 0f)
         keys += Key(spaceLabel(), SPACE, max - used)
+        if (mic) keys += Key("🎤", VOICE)
         keys += Key(".")
         keys += Key("⏎", ENTER, 1.5f)
         return Row(keys, true, 1f)

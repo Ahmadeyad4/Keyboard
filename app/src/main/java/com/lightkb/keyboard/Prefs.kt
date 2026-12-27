@@ -221,6 +221,8 @@ object Prefs {
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)
     fun voiceIraqi(c: Context) = getB(c, "voice_iraqi", true)
     fun setVoiceIraqi(c: Context, v: Boolean) = putB(c, "voice_iraqi", v)
+    fun micBottom(c: Context) = getB(c, "mic_bottom", true)
+    fun setMicBottom(c: Context, v: Boolean) = putB(c, "mic_bottom", v)
 
     // ======================= اللغات =======================
     /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */
