@@ -360,8 +360,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var learnedEmailCache: MutableList<String>? = null
 
     /** الإيميلات المتعلمة محفوظة بملف على الجهاز فقط، الأحدث أولاً */
+    private var learnedEmailsAt = 0L
+
     private fun learnedEmails(): MutableList<String> {
-        learnedEmailCache?.let { return it }
+        // إذا انمسحت من الإعدادات نعيد القراءة حتى ما ترجع من الذاكرة
+        val f0 = java.io.File(filesDir, "emails.txt")
+        val stamp = if (f0.exists()) f0.lastModified() else 0L
+        if (learnedEmailCache != null && stamp == learnedEmailsAt) return learnedEmailCache!!
+        learnedEmailsAt = stamp
         val list = ArrayList<String>()
         try {
             val f = java.io.File(filesDir, "emails.txt")
