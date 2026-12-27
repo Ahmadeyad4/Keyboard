@@ -361,5 +361,124 @@ object EmojiSearch {
 lol haha hehe|joy laughing
 omg wow|astonished shocked
 ok|ok hand
+چاي جاي استكان|tea teacup
+دولمه ورق عنب|stuffed flatbread cooking
+باجه|meat bone cooking
+كبه|dumpling cooking
+كباب مشوي مشويات|kebab barbecue meat
+تكه|barbecue meat
+تشريب|soup bread cooking
+مسكوف سمج|fish cooking fire
+قوزي|meat rice cooking
+برياني مندي مقلوبه|rice cooking
+فلافل|falafel flatbread
+شاورما|flatbread stuffed
+حمص|cooking bowl
+قيمر كاهي|honey pancake butter
+تمر رطب|dates palm
+لبن روبه شنينه|milk cup
+طرشي مخلل|cucumber pickle
+اندومي نودلز|noodles bowl ramen
+بقلاوه كنافه زنود|honey cake
+جكليت حلويات|chocolate candy
+عصير ليموناضه شربت|lemon juice cup
+ارجيله نركيله شيشه|smoking
+قهوه كهوه دله|coffee
+مشتاق اشتياق|pleading heart smiling
+تعبان تعب ارهاق|tired weary sleepy
+زهكان ملل ضجر|yawning bored unamused
+جوعان جوع|drooling hungry pizza
+عطشان عطش|droplet cup thirsty
+بردان برد|cold freezing shivering
+حران حر|hot sweating sun
+مصدوم انصدمت|exploding shocked astonished
+مستحي استحي|blushing smiling hands
+معصب عصبيه|angry rage pouting
+فرحان كلش مبسوط|partying star beaming
+حزين كلش مقهور|crying sob pensive
+خايف كلش مرعوب|screaming fearful anxious
+نعسان كلش|sleeping yawning zzz
+مريض كلش|sick thermometer face
+حبيبي حبيبتي عمري كلبي روحي|heart love smiling hearts
+عيني عيونك|eye heart
+اغاتي تدلل|folded hands smiling
+ممنون مشكور تسلم|folded hands heart
+مبروك الف مبروك|party confetti tada balloon
+عيد ميلاد ميلادك|birthday cake balloon party
+زواج عرس خطوبه|ring wedding bride groom heart
+نجاح تخرج|graduation cap party trophy
+وظيفه شغل دوام|briefcase office
+راتب فلوسي|money banknote dollar
+سفر مسافر مطار|airplane luggage passport
+بغداد العراق عراقي|flag iraq
+هور اهوار مشحوف|boat water reed
+جاموس جاموسه|water buffalo ox
+نخله تمر نخيل|palm dates
+دجله فرات نهر|river wave water
+صحراء رمل|desert camel sun
+مطر مطره غيم|rain cloud umbrella
+حر صيف|sun hot thermometer
+شتاء برد ثلج|snow cold snowflake
+ربيع ورد|flower blossom tulip
+خريف ورق|fallen leaf maple
+ليل سهر|moon stars night
+صبح صباح فجر|sunrise sun morning
+مغرب غروب|sunset sun
+واتساب رساله|speech balloon mobile
+تلغرام|paper plane mobile
+فيسبوك منشور|mobile thumbs
+انستغرام صوره|camera mobile
+تيك توك فيديو|video mobile music
+يوتيوب|play button video
+لعبه كيم قيمنق|video game controller
+كره قدم طوبه|soccer football
+ريال مدريد برشلونه|soccer trophy
+سياره تكسي ازدحام|car taxi traffic
+دراجه بايسكل|bicycle
+موتور دراجه ناريه|motorcycle
+شرطه مرور|police car officer
+جيش عسكر|guard helmet
+مستشفى علاج دواء|hospital pill syringe
+صيدليه|pill pharmacy
+مدرسه امتحان دراسه|school books pencil
+جامعه كليه|graduation school books
+سوق سوك تسوق|shopping bags cart
+مول محلات|department store shopping
+مطعم غداء عشاء|restaurant cooking plate
+كافيه مقهى|coffee shop
+حديقه متنزه|park tree flower
+بحر شاطئ سباحه|beach wave swimmer
+مسبح|swimmer pool water
+جبل سفره|mountain tent camping
+خيمه تخييم|camping tent fire
+نار شوي|fire barbecue
+كهرباء ضوه مولده|bulb zap plug
+انترنت واي فاي|globe mobile signal
+بطاريه شحن|battery plug
+سماعات اغاني|headphone music
+كاميرا سيلفي|camera selfie
+هديه عيديه|gift money party
+ورد احمر|rose bouquet heart
+قلب مكسور|broken heart
+بوسه قبلات|kiss hearts
+حضن احضان|hugging smiling hands
+سلام عليكم|waving folded hands
+جمعه مباركه|mosque crescent praying
+رمضان كريم|mosque crescent lantern dates
+عيد مبارك|mosque crescent gift party
+محرم عاشوراء|mosque black flag
+زياره كربلاء نجف|mosque dome praying
+حج عمره|kaaba mosque praying
+دعاء ادعيلي|folded hands praying
+الحمدلله شكر|folded hands heart
+ان شاء الله|folded hands crescent
+ما شاء الله|eye sparkles star
+الله يرحمه رحمه|folded hands dove
+صباح الخير|sun coffee flower
+مساء الخير|moon stars flower
+تصبح على خير|moon sleeping stars
+احلام سعيده|moon sleeping cloud
+كل عام وانت بخير|birthday cake party balloon
+سنه جديده|fireworks party confetti
 """
 }
