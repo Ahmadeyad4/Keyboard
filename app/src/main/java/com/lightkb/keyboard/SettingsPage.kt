@@ -947,6 +947,12 @@ class SettingsPage(
     // ------------------------------------------------------------ فحص السرعة
 
     private fun speedCheck(card: LinearLayout) {
+        ui.add(card, ui.row("تصدير نسخة احتياطية",
+            "ملف واحد بيه إعداداتك وكلماتك المتعلمة واختصاراتك وإيميلاتك — دزه للرسائل المحفوظة بالتلي حتى يبقى محفوظ بحسابك",
+            ui.chevron()) { (act as? SettingsActivity)?.exportBackup() }.view)
+        ui.add(card, ui.row("استرجاع نسخة احتياطية",
+            "اختار ملف النسخة اللي حفظته، وترجع إعداداتك وكلماتك مثل ما كانت",
+            ui.chevron()) { (act as? SettingsActivity)?.importBackup() }.view)
         ui.add(card, ui.row("فحص سرعة الاستجابة",
             "يقيس زمن الضغطة والرسم والاقتراحات والتصحيح بالأرقام، حتى نعرف إذا أي تحديث بطّأ الكيبورد",
             ui.chevron()) { speedDialog() }.view)

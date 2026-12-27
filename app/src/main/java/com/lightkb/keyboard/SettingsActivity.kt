@@ -270,6 +270,32 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /** تصدير نسخة احتياطية ومشاركتها لأي مكان حفظ (الرسائل المحفوظة بالتلي مثلاً) */
+    fun exportBackup() {
+        try {
+            val dir = java.io.File(cacheDir, "backup").apply { mkdirs() }
+            val f = java.io.File(dir, "keyboard-backup.txt")
+            f.writeText(Backup.export(this))
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "احفظ النسخة الاحتياطية"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "تعذر تصدير النسخة", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun importBackup() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*"), REQ_BACKUP)
+        } catch (e: Exception) {
+            Toast.makeText(this, "ما لقيت تطبيق ملفات", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun pickSticker() {
         try {
             startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), REQ_STICKER)
@@ -293,6 +319,21 @@ class SettingsActivity : Activity() {
             }.start()
             return
         }
+        if (req == REQ_BACKUP) {
+            Thread {
+                val n = try {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                    Backup.import(this, text)
+                } catch (e: Exception) { -1 }
+                ui.post {
+                    if (n >= 0) {
+                        buildUi()
+                        Toast.makeText(this, "استرجعت النسخة ✓ ($n كلمة متعلمة)", Toast.LENGTH_LONG).show()
+                    } else Toast.makeText(this, "هذا الملف مو نسخة احتياطية للكيبورد", Toast.LENGTH_LONG).show()
+                }
+            }.start()
+            return
+        }
         if (req != REQ_BG) return
         Thread {
             val ok = BgImage.save(this, uri)
@@ -302,7 +343,7 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    companion object { private const val REQ_BG = 7; private const val REQ_STICKER = 10 }
+    companion object { private const val REQ_BG = 7; private const val REQ_STICKER = 10; private const val REQ_BACKUP = 12 }
 
     private fun onUpdateClick() {
         if (busy) return
