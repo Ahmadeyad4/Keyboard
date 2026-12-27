@@ -602,7 +602,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         if (emailTyped.isNotEmpty() && '@' in w) {
             val typed = emailTyped; emailTyped = ""
-            learnEmail(w)""
+            learnEmail(w)
             ic.beginBatchEdit()
             ic.deleteSurroundingText(typed.length, 0)
             ic.commitText(w, 1)
