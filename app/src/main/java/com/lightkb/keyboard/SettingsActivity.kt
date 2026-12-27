@@ -60,6 +60,12 @@ class SettingsActivity : Activity() {
     }
 
     /** يطلب إذن الصور حتى تنحفظ لقطات الشاشة بالحافظة (يُستدعى من الإعدادات) */
+    fun askContactsPermission() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission("android.permission.READ_CONTACTS") != 0)
+            requestPermissions(arrayOf("android.permission.READ_CONTACTS"), 11)
+    }
+
     fun askScreenshotPermission() {
         if (Build.VERSION.SDK_INT >= 23 && !ScreenshotWatcher.hasPermission(this))
             requestPermissions(arrayOf(ScreenshotWatcher.permission()), 10)

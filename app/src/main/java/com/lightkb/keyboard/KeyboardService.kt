@@ -288,6 +288,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (selecting || isPassword()) return emptyList()
         if (reviewItems.isNotEmpty()) return reviewItems.take(3).map { "${it.first}: ${it.second}" }
         if (glideAlts.isNotEmpty()) return glideAlts
+        emailSuggestions()?.let { return it }
         val w = cur
         if (w.isEmpty()) {
             // الحاسبة مستقلة: نتيجتها تطلع حتى لو اقتراح الكلمات مطفي
@@ -312,6 +313,62 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (short != null && short !in out) out += short
         for (x in list) if (x !in out) out += x
         return out.take(3)
+    }
+
+    // ---------- اقتراح الإيميل: نطاقات جاهزة + إيميلات جهات الاتصال ----------
+    private var emailTyped = ""
+    private var contactEmails: List<String>? = null
+
+    private fun emailSuggestions(): List<String>? {
+        if (!Prefs.emailSuggest(this)) { emailTyped = ""; return null }
+        val before = currentInputConnection?.getTextBeforeCursor(60, 0)?.toString() ?: return null
+        val token = before.takeLastWhile { it.isLetterOrDigit() || it in "._%+-@" }
+        if ('@' !in token) { emailTyped = ""; return null }
+        val user = token.substringBefore('@')
+        val after = token.substringAfter('@')
+        if (user.isEmpty() || after.contains('.') && after.substringAfter('.').length >= 2) {
+            emailTyped = ""; return null
+        }
+        emailTyped = token
+        val out = ArrayList<String>()
+        // إيميلات موجودة بالهاتف (جهات الاتصال) تطابق اللي كتبه
+        for (e in loadContactEmails()) {
+            if (e.startsWith(token, ignoreCase = true) && e.length > token.length) out += e
+            if (out.size >= 3) break
+        }
+        if (out.size < 3) {
+            val domains = listOf("gmail.com", "hotmail.com", "yahoo.com", "outlook.com",
+                "icloud.com", "live.com", "msn.com", "proton.me", "aol.com", "mail.com")
+            for (d in domains) {
+                if (d.startsWith(after, ignoreCase = true)) {
+                    val full = "$user@$d"
+                    if (full !in out) out += full
+                }
+                if (out.size >= 3) break
+            }
+        }
+        return out.take(3).ifEmpty { null }
+    }
+
+    private fun loadContactEmails(): List<String> {
+        contactEmails?.let { return it }
+        if (checkSelfPermission("android.permission.READ_CONTACTS") != PackageManager.PERMISSION_GRANTED)
+            return emptyList()
+        val list = ArrayList<String>()
+        try {
+            val uri = android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI
+            contentResolver.query(uri, arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS), null, null, null)?.use { cur ->
+                val idx = cur.getColumnIndex(
+                    android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS)
+                while (cur.moveToNext() && list.size < 500) {
+                    val e = cur.getString(idx)?.trim()?.lowercase()
+                    if (!e.isNullOrEmpty() && '@' in e && e !in list) list += e
+                }
+            }
+        } catch (e: Exception) { }
+        contactEmails = list
+        return list
     }
 
     // ---------- الحاسبة: اكتب 5+3= والنتيجة تطلع بالاقتراحات، اضغطها تنضاف ----------
@@ -503,6 +560,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             glideWord = w
             Words.learn(this, w)
             kv.setBar(wordBar(false), emojiBar(false))
+            return
+        }
+        if (emailTyped.isNotEmpty() && '@' in w) {
+            val typed = emailTyped; emailTyped = ""
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(typed.length, 0)
+            ic.commitText(w, 1)
+            ic.endBatchEdit()
             return
         }
         glideAlts = emptyList(); glideWord = ""
