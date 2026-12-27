@@ -440,7 +440,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         // نفس العدد: نبدّل التسميات بمكانها. عدد مختلف: نبدّل مفاتيح صف الشريط
         // ونعيد تخطيط هذا الصف وحده — بدل build() كاملة (قراءات إعدادات ومسح
         // كاش التلميحات وإعادة إنشاء كل الأزرار) مع كل حرف يتغيّر بيه عدد الاقتراحات.
-        if (fresh.size == row.keys.size && fresh.indices.all { fresh[it].code == row.keys[it].code }) {
+        if (fresh.size == row.keys.size && fresh.indices.all {
+                fresh[it].code == row.keys[it].code && fresh[it].weight == row.keys[it].weight }) {
             for (i in fresh.indices) row.keys[i].label = fresh[i].label
             return true
         }
@@ -458,7 +459,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     private fun sugRow(withToggle: Boolean): Row {
         val ks = ArrayList<Key>()
         if (withToggle) ks += Key(" ", TOGGLE, 1f, "toggle")
-        words.take(3).forEachIndexed { i, w -> ks += Key(w, WORD - i, 2.6f) }
+        words.take(3).forEachIndexed { i, w ->
+            ks += Key(w, WORD - i, if ('@' in w) (1.6f + w.length * 0.16f).coerceAtMost(4.2f) else 2.6f)
+        }
         emojis.take(3).forEachIndexed { i, e -> ks += Key(e, EMO - i, 1.3f) }
         if (lang.locale.startsWith("ar")) ks.reverse()   // العربي: أول اقتراح عند اليمين
         return Row(ks, true, 0.8f)
@@ -795,8 +798,12 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         sugPaint.style = Paint.Style.FILL
         sugPaint.color = colors.text
         sugPaint.typeface = if (emoji) Typeface.DEFAULT else boldTypeface()
-        sugPaint.textSize = h * when { emoji -> 0.55f; ' ' in k.label -> 0.36f; else -> 0.46f }
-        val t = TextUtils.ellipsize(k.label, sugPaint, rect.width() * 0.92f, TextUtils.TruncateAt.END).toString()
+        sugPaint.textSize = h * when { emoji -> 0.55f; '@' in k.label -> 0.34f; ' ' in k.label -> 0.36f; else -> 0.46f }
+        val availW = rect.width() * 0.94f
+        val measured = sugPaint.measureText(k.label)
+        if (measured > availW && measured > 0f)
+            sugPaint.textSize = (sugPaint.textSize * availW / measured).coerceAtLeast(h * 0.20f)
+        val t = TextUtils.ellipsize(k.label, sugPaint, availW, TextUtils.TruncateAt.END).toString()
         val m = sugPaint.fontMetrics
         c.drawText(t, rect.centerX() - sugPaint.measureText(t) / 2, rect.centerY() - (m.ascent + m.descent) / 2, sugPaint)
         val hasLeft = rows.any { r -> r.keys.any { o -> o !== k && isSug(o) && o.r.right <= k.r.left + 1f } }
