@@ -632,18 +632,15 @@ class SettingsPage(
         switchRow(card, "المايك بجانب المسافة 🎤",
             "يطلع زر مايك بالصف الأسفل بجانب زر المسافة حتى توصله بسرعة، بدل ما تدوّر عليه بشريط الأدوات فوق",
             Prefs.micBottom(act)) { Prefs.setMicBottom(act, it) }
+        choiceRow(card, "جهة المايك بجانب المسافة", listOf("يمين المسافة", "يسار المسافة"),
+            { Prefs.micSide(act) }, { Prefs.setMicSide(act, it) },
+            explain = "مكان زر المايك بالصف الأسفل: على يمين زر المسافة أو على يساره")
         switchRow(card, "اقتراح الإيميل @",
-            "من تكتب @ تطلع نطاقات جاهزة مثل gmail.com وhotmail.com، وإيميلات جهات اتصالك إذا سمحت بقراءتها. الإيميل اللي تختاره أو تكتبه كامل يتعلمه ويقترحه أول شي مرة الجاية، وينحفظ بجهازك بس",
+            "من تكتب @ تطلع نطاقات جاهزة مثل gmail.com وhotmail.com، وإيميلات جهات اتصالك إذا سمحت بقراءتها",
             Prefs.emailSuggest(act)) {
             Prefs.setEmailSuggest(act, it)
             if (it) (act as? SettingsActivity)?.askContactsPermission()
         }
-        ui.add(card, ui.row("مسح الإيميلات المتعلمة",
-            "يمسح الإيميلات اللي تعلمها الكيبورد من اختياراتك",
-            ui.chevron()) {
-            try { java.io.File(act.filesDir, "emails.txt").delete() } catch (_: Exception) { }
-            Toast.makeText(act, "انمسحت الإيميلات المتعلمة ✓", Toast.LENGTH_SHORT).show()
-        }.view)
         ui.add(card, ui.row("إضافة كلمات للاقتراحات",
             "اكتب كلماتك الخاصة (أسماء، كلمات عراقية) وراح تطلع باقتراحات الكلمات من تبدي تكتبها",
             ui.chevron()) {

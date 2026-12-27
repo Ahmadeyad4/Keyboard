@@ -223,6 +223,8 @@ object Prefs {
     fun setVoiceIraqi(c: Context, v: Boolean) = putB(c, "voice_iraqi", v)
     fun micBottom(c: Context) = getB(c, "mic_bottom", true)
     fun setMicBottom(c: Context, v: Boolean) = putB(c, "mic_bottom", v)
+    fun micSide(c: Context) = getI(c, "mic_side", 0, 0, 1)
+    fun setMicSide(c: Context, v: Int) = putI(c, "mic_side", v, 0, 1)
     fun emailSuggest(c: Context) = getB(c, "email_suggest", true)
     fun setEmailSuggest(c: Context, v: Boolean) = putB(c, "email_suggest", v)
 

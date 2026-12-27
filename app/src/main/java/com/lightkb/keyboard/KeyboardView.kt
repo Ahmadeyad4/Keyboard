@@ -575,8 +575,9 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (emo) keys += Key("😊", EMOJI)
         val used = first.weight + 1.5f + 1f + (if (globe) 1f else 0f) + (if (emo) 1f else 0f) +
             (if (mic) 1f else 0f)
+        if (mic && Prefs.micSide(context) == 1) keys += Key("🎤", VOICE)
         keys += Key(spaceLabel(), SPACE, max - used)
-        if (mic) keys += Key("🎤", VOICE)
+        if (mic && Prefs.micSide(context) == 0) keys += Key("🎤", VOICE)
         keys += Key(".")
         keys += Key("⏎", ENTER, 1.5f)
         return Row(keys, true, 1f)
