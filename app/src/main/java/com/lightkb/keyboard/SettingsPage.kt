@@ -626,6 +626,9 @@ class SettingsPage(
         choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
             { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) },
             explain = "اللغة اللي يفهمها المايك من تحجي. حسب لغة الكيبورد يعني تتبدل ويا تبديلك الحروف")
+        switchRow(card, "الكتابة الصوتية بالعراقي",
+            "محرك التعرف يرجّع كلامك فصحى، فهذا الخيار يحوّل الكلمات الفصيحة لعراقية قبل ما تنكتب: ماذا تصير شنو، كيف تصير شلون، الآن تصير هسه",
+            Prefs.voiceIraqi(act)) { Prefs.setVoiceIraqi(act, it) }
         ui.add(card, ui.row("القاموس الشخصي", "الكلمات اللي تعلمها الكيبورد منك — عدّلها أو احذفها", ui.chevron()) {
             val input = android.widget.EditText(act).apply {
                 setText(Words.personalWords(act).joinToString("\n")); minLines = 6; gravity = Gravity.TOP

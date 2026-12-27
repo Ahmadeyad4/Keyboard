@@ -948,6 +948,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
@@ -971,6 +973,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private fun voiceText(raw: String): String {
         var t = raw.trim()
+        if (Prefs.voiceIraqi(this)) t = toIraqi(t)
         // علامات ترقيم منطوقة بالعربي
         val punct = listOf(
             " علامة استفهام" to "؟", " علامة تعجب" to "!", " فاصلة" to "،",
@@ -979,6 +982,45 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         for ((spoken, mark) in punct) if (t.endsWith(spoken)) t = t.dropLast(spoken.length).trim() + mark
         return t
     }
+
+    /** المحرك يرجّع فصحى حتى بالعراقي، فنحوّل الكلمات الشائعة للهجة العراقية */
+    private fun toIraqi(t: String): String {
+        if (t.none { it.code in 0x0600..0x06FF }) return t
+        return t.split(' ').joinToString(" ") { w ->
+            val core = w.trim('.', '،', '؟', '!', ':', '؛')
+            val rep = IRAQI[core] ?: return@joinToString w
+            if (core == w) rep else w.replace(core, rep)
+        }
+    }
+
+    private val IRAQI = mapOf(
+        "ماذا" to "شنو", "كيف" to "شلون", "لماذا" to "ليش",
+        "أين" to "وين", "اين" to "وين", "متى" to "شوكت", "الآن" to "هسه", "الان" to "هسه",
+        "سوف" to "راح", "ليس" to "مو", "ليست" to "مو", "هذا" to "هذا", "هذه" to "هاي",
+        "ذلك" to "ذاك", "تلك" to "ذيك", "الذي" to "اللي", "التي" to "اللي", "الذين" to "اللي",
+        "عندما" to "من", "لكن" to "بس", "أيضا" to "هم", "ايضا" to "هم", "جدا" to "كلش",
+        "كثيرا" to "هواية", "كثير" to "هواية", "قليلا" to "شوية", "قليل" to "شوية",
+        "يجب" to "لازم", "يستطيع" to "يكدر", "أستطيع" to "أكدر", "تستطيع" to "تكدر",
+        "يريد" to "يريد", "أريد" to "أريد", "ذهب" to "راح", "يذهب" to "يروح", "أذهب" to "أروح",
+        "جاء" to "اجه", "يأتي" to "يجي", "قال" to "كال", "يقول" to "يكول", "قلت" to "كلت",
+        "رأى" to "شاف", "يرى" to "يشوف", "أعطى" to "انطى", "يعطي" to "ينطي",
+        "شيء" to "شي", "هكذا" to "هيج", "كذلك" to "هم", "فقط" to "بس",
+        "أيضا" to "هم", "ربما" to "يمكن", "طبعا" to "طبعاً", "أمس" to "البارحة",
+        "غدا" to "باجر", "اليوم" to "اليوم", "صباحا" to "الصبح", "مساء" to "بالليل",
+        "رجلا" to "رجال", "امرأة" to "مرة", "أطفال" to "جهال",
+        "بيت" to "بيت", "منزل" to "بيت", "سيارة" to "سيارة", "طعام" to "أكل",
+        "ماء" to "مي", "خبز" to "خبز", "نقود" to "فلوس", "مال" to "فلوس",
+        "عمل" to "شغل", "يعمل" to "يشتغل", "أعمل" to "أشتغل", "انظر" to "شوف",
+        "اسمع" to "اسمع", "تعال" to "تعال", "اذهب" to "روح", "اجلس" to "اكعد",
+        "قف" to "وكف", "نام" to "نام", "استيقظ" to "كعد", "أكل" to "أكل", "شرب" to "شرب",
+        "أحب" to "أحب", "أكره" to "أكره", "أعرف" to "أعرف", "نعم" to "إي", "كلا" to "لا", "حسنا" to "زين", "جيد" to "زين", "سيء" to "مو زين",
+        "كبير" to "جبير", "صغير" to "زغير", "جميل" to "حلو", "سريع" to "سريع", "بطيء" to "بطيء",
+        "قريب" to "قريب", "بعيد" to "بعيد", "هنا" to "هنا", "هناك" to "هناك",
+        "مع" to "ويا", "بدون" to "بدون", "قبل" to "قبل", "بعد" to "بعد",
+        "لأن" to "لأن", "إذا" to "إذا", "لو" to "لو",
+        "كل" to "كل", "بعض" to "بعض", "أي" to "أي", "غير" to "غير",
+        "أول" to "أول", "آخر" to "آخر", "نفس" to "نفس", "ذات" to "ذات"
+    )
 
     private val voiceListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
@@ -1006,7 +1048,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         override fun onPartialResults(partialResults: Bundle?) {
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull().orEmpty()
+                ?.firstOrNull()?.let { if (Prefs.voiceIraqi(this@KeyboardService)) toIraqi(it) else it }.orEmpty()
             if (text.isNotEmpty()) currentInputConnection?.setComposingText(text, 1)
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}

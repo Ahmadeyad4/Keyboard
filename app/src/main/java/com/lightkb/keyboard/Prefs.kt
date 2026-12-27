@@ -219,6 +219,8 @@ object Prefs {
     /** لغة الكتابة الصوتية: 0 حسب لغة الكيبورد، 1 عربي عراقي، 2 English */
     fun voiceLang(c: Context) = getI(c, "voice_lang", 0, 0, 2)
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)
+    fun voiceIraqi(c: Context) = getB(c, "voice_iraqi", true)
+    fun setVoiceIraqi(c: Context, v: Boolean) = putB(c, "voice_iraqi", v)
 
     // ======================= اللغات =======================
     /** تبديل اللغة: 0 = سحب المسافة + زر 🌐، 1 = سحب المسافة فقط، 2 = زر 🌐 فقط */
