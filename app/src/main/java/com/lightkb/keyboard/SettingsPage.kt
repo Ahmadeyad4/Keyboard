@@ -175,15 +175,24 @@ class SettingsPage(
     ) {
         lateinit var r: RowViews
         r = ui.row(title, labels[get().coerceIn(0, labels.size - 1)], ui.chevron()) {
-            val dlg = AlertDialog.Builder(act, dialogTheme()).setTitle(title)
-            if (explain != null) dlg.setMessage(explain)
-            dlg.setSingleChoiceItems(labels.toTypedArray(), get()) { d, i ->
-                    d.dismiss()
-                    set(i)
-                    if (rebuild) onRebuild() else { r.sub.text = labels[i]; onChange(false) }
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
+            fun showChoices() {
+                AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+                    .setSingleChoiceItems(labels.toTypedArray(), get()) { d, i ->
+                        d.dismiss()
+                        set(i)
+                        if (rebuild) onRebuild() else { r.sub.text = labels[i]; onChange(false) }
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }
+            // الشرح والخيارات ما يجتمعون بنافذة وحدة بأندرويد، فالشرح أولاً وبعده الاختيار
+            if (explain != null) {
+                AlertDialog.Builder(act, dialogTheme()).setTitle(title)
+                    .setMessage(explain)
+                    .setPositiveButton("اختيار") { _, _ -> showChoices() }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            } else showChoices()
         }
         ui.add(card, r.view)
     }
