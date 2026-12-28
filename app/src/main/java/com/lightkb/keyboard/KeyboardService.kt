@@ -1056,6 +1056,23 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
                 .putExtra("request_mic", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
+        if (Prefs.voiceEngine(this) == 1) {
+            val lang = when (Prefs.voiceLang(this)) {
+                2 -> "en"
+                1 -> "ar"
+                else -> if (kv.voiceLocale.startsWith("ar")) "ar" else "en"
+            }
+            if (lang != "ar") {
+                toast("نموذج TinyASR المنزّل عربي بس، راح أستخدم Google")
+            } else if (!TinyAsr.nativeAvailable) {
+                toast("TinyASR مو موجود بهذا البناء، راح أستخدم Google")
+            } else if (!TinyAsr.modelReady(this)) {
+                toast("نزّل نموذج الصوت من الإعدادات ← الكتابة أولاً، راح أستخدم Google هسه")
+            } else {
+                startTinyVoice()
+                return
+            }
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             toast("التعرف على الصوت غير متوفر على هذا الجهاز")
             return
@@ -1091,8 +1108,46 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private fun stopVoice() {
         if (listening) try { recognizer?.stopListening() } catch (e: Exception) { }
+        if (TinyAsr.isRunning) TinyAsr.stop()
         listening = false
         if (::kv.isInitialized) kv.listening = false
+    }
+
+    /** مايك TinyASR الأوفلاين: نفس النص المؤقت والتحويل العراقي مال محرك Google */
+    private fun startTinyVoice() {
+        val main = Handler(Looper.getMainLooper())
+        listening = true
+        kv.listening = true
+        toast("احجي هسه… 🎤")
+        TinyAsr.start(this, "ar",
+            onPartial = { text ->
+                main.post {
+                    val shown = if (Prefs.voiceIraqi(this)) toIraqi(text) else text
+                    if (shown.isNotEmpty()) currentInputConnection?.setComposingText(shown, 1)
+                }
+            },
+            onFinal = { raw ->
+                main.post {
+                    listening = false
+                    if (::kv.isInitialized) kv.listening = false
+                    val text = voiceText(raw)
+                    val ic = currentInputConnection
+                    if (ic != null) {
+                        if (text.isNotEmpty())
+                            ic.commitText(if (text.endsWith("\n")) text else "$text ", 1)
+                        else { ic.setComposingText("", 1); ic.finishComposingText() }
+                    }
+                    if (text.isEmpty()) toast("ما سمعت شي، جرّب مرة ثانية")
+                }
+            },
+            onError = { msg ->
+                main.post {
+                    listening = false
+                    if (::kv.isInitialized) kv.listening = false
+                    currentInputConnection?.let { it.setComposingText("", 1); it.finishComposingText() }
+                    toast("TinyASR: $msg")
+                }
+            })
     }
 
     private fun voiceText(raw: String): String {

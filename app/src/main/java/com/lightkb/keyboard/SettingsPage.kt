@@ -626,6 +626,49 @@ class SettingsPage(
         choiceRow(card, "لغة الكتابة الصوتية 🎤", listOf("حسب لغة الكيبورد", "عربي (عراقي)", "English"),
             { Prefs.voiceLang(act) }, { Prefs.setVoiceLang(act, it) },
             explain = "اللغة اللي يفهمها المايك من تحجي. حسب لغة الكيبورد يعني تتبدل ويا تبديلك الحروف")
+        choiceRow(card, "محرك المايك", listOf("Google", "TinyASR بدون نت"),
+            { Prefs.voiceEngine(act) }, { Prefs.setVoiceEngine(act, it) },
+            explain = "Google يحتاج نت غالباً ويحوّل كلامك فصحى. TinyASR يفرّغ صوتك على الجهاز نفسه بدون نت وبدون ما يطلع من تلفونك، بس يحتاج تنزيل نموذج عربي حوالي 33 ميغا مرة وحدة من الصف اللي جوّه. إذا النموذج مو منزّل أو اللغة إنكليزية، المايك يرجع لـ Google وحده")
+        run {
+            lateinit var modelRow: RowViews
+            fun modelSub() = if (TinyAsr.modelReady(act))
+                "النموذج منزّل (${TinyAsr.modelSizeMb(act)} ميغا) — اضغط لحذفه"
+            else "مو منزّل — اضغط لتنزيل النموذج العربي (حوالي 33 ميغا) مرة وحدة"
+            modelRow = ui.row("نموذج الصوت العربي TinyASR", modelSub(), ui.chevron()) {
+                if (TinyAsr.modelReady(act)) {
+                    AlertDialog.Builder(act, dialogTheme())
+                        .setTitle("حذف نموذج الصوت؟")
+                        .setMessage("راح ينمسح النموذج من جهازك، والمايك يرجع لمحرك Google لحد ما تنزّله مرة ثانية.")
+                        .setPositiveButton("احذف") { _, _ ->
+                            TinyAsr.deleteModel(act)
+                            modelRow.sub.text = modelSub()
+                            Toast.makeText(act, "انحذف النموذج ✓", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("إلغاء", null)
+                        .show()
+                } else {
+                    modelRow.sub.text = "جاري التنزيل… 0%"
+                    var lastPct = -1
+                    TinyAsr.downloadModel(act,
+                        onProgress = { pct ->
+                            if (pct != lastPct && pct % 10 == 0) {
+                                lastPct = pct
+                                act.runOnUiThread { modelRow.sub.text = "جاري التنزيل… $pct%" }
+                            }
+                        },
+                        onDone = { ok, err ->
+                            act.runOnUiThread {
+                                modelRow.sub.text = modelSub()
+                                Toast.makeText(act,
+                                    if (ok) "نزل نموذج الصوت ✓ جرّب المايك بدون نت"
+                                    else "تعذر تنزيل النموذج: $err",
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        })
+                }
+            }
+            ui.add(card, modelRow.view)
+        }
         switchRow(card, "الكتابة الصوتية بالعراقي",
             "محرك التعرف يرجّع كلامك فصحى، فهذا الخيار يحوّل الكلمات الفصيحة لعراقية قبل ما تنكتب: ماذا تصير شنو، كيف تصير شلون، الآن تصير هسه",
             Prefs.voiceIraqi(act)) { Prefs.setVoiceIraqi(act, it) }

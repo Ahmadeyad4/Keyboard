@@ -221,6 +221,8 @@ object Prefs {
     fun setVoiceLang(c: Context, v: Int) = putI(c, "voice_lang", v, 0, 2)
     fun voiceIraqi(c: Context) = getB(c, "voice_iraqi", true)
     fun setVoiceIraqi(c: Context, v: Boolean) = putB(c, "voice_iraqi", v)
+    fun voiceEngine(c: Context) = getI(c, "voice_engine", 0, 0, 1)
+    fun setVoiceEngine(c: Context, v: Int) = putI(c, "voice_engine", v, 0, 1)
     fun micBottom(c: Context) = getB(c, "mic_bottom", true)
     fun setMicBottom(c: Context, v: Boolean) = putB(c, "mic_bottom", v)
     fun micSide(c: Context) = getI(c, "mic_side", 0, 0, 1)
