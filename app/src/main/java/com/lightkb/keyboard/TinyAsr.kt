@@ -159,7 +159,7 @@ object TinyAsr {
                 val minBuf = AudioRecord.getMinBufferSize(
                     16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 recorder = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                    MediaRecorder.AudioSource.MIC, 16000,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                     maxOf(minBuf, 16000))
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
@@ -168,9 +168,16 @@ object TinyAsr {
                 }
                 recorder.startRecording()
                 val buf = ShortArray(1600) // 100ms
+                var peak = 0
+                var samples = 0L
                 while (running) {
                     val n = recorder.read(buf, 0, buf.size)
                     if (n <= 0) continue
+                    samples += n
+                    for (i in 0 until n) {
+                        val a = kotlin.math.abs(buf[i].toInt())
+                        if (a > peak) peak = a
+                    }
                     val pcm = FloatArray(n) { buf[it] / 32768f }
                     val (add, part) = parseEvents(nativePush(session, pcm))
                     if (add.isNotEmpty()) {
@@ -189,7 +196,9 @@ object TinyAsr {
                 }
                 val finalText = listOf(committed.toString(), part ?: "")
                     .filter { it.isNotBlank() }.joinToString(" ").trim()
-                onFinal(finalText)
+                if (finalText.isEmpty())
+                    onError("ما طلع نص (أعلى صوت ${peak * 100 / 32768}%، ${samples / 16000} ثانية)")
+                else onFinal(finalText)
             } catch (e: Exception) {
                 onError(e.message ?: "تعذر التفريغ")
             } finally {

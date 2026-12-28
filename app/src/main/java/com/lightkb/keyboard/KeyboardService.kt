@@ -692,6 +692,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         val now = System.currentTimeMillis()
         if (now - userClosingAt < 1500) { restorePending = false; panelBeforeHide = null; return }   // ضغطت رجوع
         if (now - reopenedAt < 2500) { restorePending = false; panelBeforeHide = null; return }   // سكّرته بعد إعادة الفتح
+        if (now - lastEnterAt > 2000) { restorePending = false; panelBeforeHide = null; return }   // إخفاء مو بسبب إرسال (تمرير مثلاً): ما نعيد الفتح
         restorePending = true
         editorPkgBeforeHide = currentInputEditorInfo?.packageName
         panelBeforeHide = currentPanel
@@ -756,7 +757,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         ic.deleteSurroundingText(before.length - keep, 0)
     }
 
+    private var lastEnterAt = 0L
+
     override fun onEnter() {
+        lastEnterAt = System.currentTimeMillis()
         learnCurrent()
         val ei = currentInputEditorInfo
         val ic = currentInputConnection ?: return
