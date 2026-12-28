@@ -741,7 +741,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 continue
             }
             if (k.code == VOICE) {
-                drawMic(c, rect.centerX(), rect.centerY(), minOf(rect.height() * 0.62f, rect.width() * 0.8f),
+                drawMic(c, rect.centerX(), rect.centerY(), minOf(rect.height() * 0.46f, rect.width() * 0.6f),
                     if (listening) colors.accent else colors.text)
                 continue
             }
