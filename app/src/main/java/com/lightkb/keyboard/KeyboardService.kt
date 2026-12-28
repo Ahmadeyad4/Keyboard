@@ -777,6 +777,11 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onStickers() = showPanel(stickers)
     override fun onToolbarEdit() = showPanel(tbEdit)
     override fun onVoice() = toggleVoice()
+
+    override fun onVoiceHold(start: Boolean) {
+        if (start) { if (!listening) toggleVoice() }
+        else if (listening) stopVoice()
+    }
     override fun onPasteSuggestion(item: ClipItem) = paste(item)
     override fun onSuggestionClosed() { suggestion = null }
 

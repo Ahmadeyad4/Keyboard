@@ -681,6 +681,9 @@ class SettingsPage(
         switchRow(card, "الكتابة الصوتية بالعراقي",
             "محرك التعرف يرجّع كلامك فصحى، فهذا الخيار يحوّل الكلمات الفصيحة لعراقية قبل ما تنكتب: ماذا تصير شنو، كيف تصير شلون، الآن تصير هسه",
             Prefs.voiceIraqi(act)) { Prefs.setVoiceIraqi(act, it) }
+        switchRow(card, "المايك بالضغط المطوّل",
+            "ابقى ضاغط على زر المايك واحجي، ومن تشيل إصبعك يوقف ويثبت النص. الضغطة السريعة تبقى تشغيل/إيقاف مثل قبل",
+            Prefs.voiceHold(act)) { Prefs.setVoiceHold(act, it) }
         switchRow(card, "المايك بجانب المسافة 🎤",
             "يطلع زر مايك بالصف الأسفل بجانب زر المسافة حتى توصله بسرعة، بدل ما تدوّر عليه بشريط الأدوات فوق",
             Prefs.micBottom(act)) { Prefs.setMicBottom(act, it) }
