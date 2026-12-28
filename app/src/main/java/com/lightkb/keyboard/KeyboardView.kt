@@ -1120,9 +1120,13 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             if (path.size >= 2) l.onGlide(path)
             refreshPressed(); invalidateTouch(); return
         }
-        val k = pointers[id] ?: return
+        val k = pointers[id] ?: run {
+            if (id == voiceHoldId) { voiceHoldId = -1; l.onVoiceHold(false) }
+            return
+        }
         pointers[id] = null
         committedIds += id
+        if (id == voiceHoldId && k.code != VOICE) { voiceHoldId = -1; l.onVoiceHold(false) }
         if (id == delId) { hd.removeCallbacks(repeat); delId = -1 }
         if (id == primaryId) {
             hd.removeCallbacks(longPress); hd.removeCallbacks(settingsHold); hd.removeCallbacks(dragStart)
@@ -1149,10 +1153,8 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         }
         if (k.code == VOICE && id == voiceHoldId) {
             voiceHoldId = -1
-            val held = SystemClock.uptimeMillis() - voiceDownAt
-            // ضغطة سريعة: تشغيل/إيقاف مثل قبل. ضغط مطوّل: رفع الإصبع يوقف التسجيل
-            if (voiceWasListening) l.onVoiceHold(false)
-            else if (held >= 400) l.onVoiceHold(false)
+            // المايك يشتغل بس وانت ضاغط: رفع الإصبع يوقف ويثبت النص دائماً
+            l.onVoiceHold(false)
             refreshPressed(); invalidateTouch(); return
         }
         if (k.code != DEL) fire(k)   // الحذف صار وقت النزول/الدخول على ⌫
@@ -1244,7 +1246,6 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val h = slideKey(current, x, y)
         if (h !== current) {
             pointers[id] = h
-            if (current.code == VOICE && id == voiceHoldId) { voiceHoldId = -1; if (!voiceWasListening) l.onVoiceHold(false) }
             if (current.code == DEL && delId == id) { hd.removeCallbacks(repeat); delId = -1 }
             if (h != null) { Feedback.tap(this, h.code); onKeyEntered(id, h, x) }
             if (id == primaryId) armLongPress(h)
