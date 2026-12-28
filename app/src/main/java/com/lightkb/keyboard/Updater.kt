@@ -14,19 +14,29 @@ object Updater {
 
     /** (يُستدعى بخيط جانبي) يرجع null إذا عندك آخر إصدار */
     fun check(): Info? {
-        val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
-        val j = JSONObject(openUrl(api).bufferedReader().use { it.readText() })
-        val tag = j.getString("tag_name")
-        val rawCode = tag.filter { it.isDigit() }.toIntOrNull() ?: 0
-        val code = if (rawCode in 1..99) rawCode + 200 else rawCode
-        val assets = j.getJSONArray("assets")
+        // ما نعتمد على علامة "latest" عند GitHub (مرات تتأخر)، ناخذ أعلى رقم إصدار من القائمة
+        val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases?per_page=10"
+        val arr = org.json.JSONArray(openUrl(api).bufferedReader().use { it.readText() })
+        var j: JSONObject? = null
+        var best = -1
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+            val rc = r.optString("tag_name").filter { it.isDigit() }.toIntOrNull() ?: continue
+            val cc = if (rc in 1..99) rc + 200 else rc
+            if (cc > best) { best = cc; j = r }
+        }
+        val rel = j ?: return null
+        val tag = rel.getString("tag_name")
+        val code = best
+        val assets = rel.getJSONArray("assets")
         var url: String? = null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             if (a.getString("name").endsWith(".apk")) url = a.getString("browser_download_url")
         }
         if (url == null || code <= BuildConfig.VERSION_CODE) return null
-        return Info(tag, code, url, j.optString("body"))
+        return Info(tag, code, url, rel.optString("body"))
     }
 
     fun download(ctx: Context, url: String, onProgress: (Int) -> Unit): File {
