@@ -736,6 +736,11 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 drawSmiley(c, rect.centerX(), rect.centerY(), minOf(rect.height() * 0.5f, rect.width() * 0.62f), colors.text)
                 continue
             }
+            if (k.code == VOICE) {
+                drawMic(c, rect.centerX(), rect.centerY(), minOf(rect.height() * 0.62f, rect.width() * 0.8f),
+                    if (listening) colors.accent else colors.text)
+                continue
+            }
 
             val label = when {
                 k.code == SHIFT -> when (shift) { 0 -> "⇧"; 1 -> "⬆"; else -> "⇪" }

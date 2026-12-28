@@ -55,6 +55,19 @@ fun drawSmiley(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
     c.drawPoint(cx + size * 0.15f, cy - size * 0.11f, magPaint)
 }
 
+/** مايك بخطوط فقط (زر الصوت)، يتلوّن حسب المظهر مثل زر الإيموجي */
+fun drawMic(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    magPaint.color = color
+    magPaint.strokeWidth = size * 0.09f
+    val w = size * 0.20f
+    val top = cy - size * 0.42f
+    val bot = cy + size * 0.08f
+    c.drawRoundRect(cx - w, top, cx + w, bot, w, w, magPaint)
+    val r = size * 0.34f
+    c.drawArc(cx - r, cy - r * 0.55f, cx + r, cy + r * 1.15f, 0f, 180f, false, magPaint)
+    c.drawLine(cx, cy + size * 0.36f, cx, cy + size * 0.46f, magPaint)
+}
+
 class SearchIconView(ctx: Context, private val color: Int) : View(ctx) {
     override fun onDraw(c: Canvas) {
         drawMagnifier(c, width / 2f, height / 2f, minOf(width, height) * 0.5f, color)
