@@ -5,6 +5,8 @@ plugins {
 
 // رقم الإصدار = رقم تشغيل GitHub Actions (يزيد تلقائياً مع كل push)
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+// ملف البناء الجديد بدأ الترقيم من 1، فالإزاحة تبقي versionCode أعلى من v105 حتى يثبت فوقه
+val versionNumber = runNumber + 200
 
 android {
     namespace = "com.lightkb.keyboard"
@@ -15,8 +17,8 @@ android {
         applicationId = "com.lightkb.keyboard"
         minSdk = 25
         targetSdk = 34
-        versionCode = runNumber
-        versionName = "1.$runNumber"
+        versionCode = versionNumber
+        versionName = "1.$versionNumber"
         val key = System.getenv("GIPHY_KEY") ?: (project.findProperty("GIPHY_KEY") as String?) ?: ""
         buildConfigField("String", "GIPHY_KEY", "\"$key\"")
         // مستودع GitHub (owner/repo): يجي تلقائياً من Actions

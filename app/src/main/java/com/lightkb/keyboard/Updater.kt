@@ -17,7 +17,8 @@ object Updater {
         val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
         val j = JSONObject(openUrl(api).bufferedReader().use { it.readText() })
         val tag = j.getString("tag_name")
-        val code = tag.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val rawCode = tag.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val code = if (rawCode in 1..99) rawCode + 200 else rawCode
         val assets = j.getJSONArray("assets")
         var url: String? = null
         for (i in 0 until assets.length()) {
