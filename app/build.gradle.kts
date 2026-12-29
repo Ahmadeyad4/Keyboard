@@ -18,7 +18,7 @@ android {
         minSdk = 25
         targetSdk = 34
         versionCode = versionNumber
-        versionName = "1.$versionNumber"
+        versionName = "1.0.$runNumber"
         val key = System.getenv("GIPHY_KEY") ?: (project.findProperty("GIPHY_KEY") as String?) ?: ""
         buildConfigField("String", "GIPHY_KEY", "\"$key\"")
         // مستودع GitHub (owner/repo): يجي تلقائياً من Actions
