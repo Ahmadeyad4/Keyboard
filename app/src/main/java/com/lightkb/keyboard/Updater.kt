@@ -42,29 +42,57 @@ object Updater {
     fun download(ctx: Context, url: String, onProgress: (Int) -> Unit): File {
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val f = File(dir, "update.apk")
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.setRequestProperty("User-Agent", "LightKeyboard")
-        c.connectTimeout = 10000
-        c.readTimeout = 15000
-        val total = c.contentLengthLong
-        c.inputStream.use { i ->
-            f.outputStream().use { o ->
-                val buf = ByteArray(32768)
-                var done = 0L
-                var last = -1
-                var n = i.read(buf)
-                while (n > 0) {
-                    o.write(buf, 0, n)
-                    done += n
-                    if (total > 0) {
-                        val pc = (done * 100 / total).toInt()
-                        if (pc != last) { last = pc; onProgress(pc) }
+        var lastErr: Exception? = null
+        repeat(2) {
+            try {
+                downloadOnce(url, f, onProgress)
+                // ملف ناقص أو مو APK: ما نسلّمه للمثبّت حتى ما يطلع "التطبيق ليس مثبتاً"
+                val head = ByteArray(2)
+                f.inputStream().use { it.read(head) }
+                if (f.length() < 100_000 || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte())
+                    throw Exception("incomplete apk")
+                return f
+            } catch (e: Exception) { lastErr = e }
+        }
+        throw lastErr ?: Exception("download failed")
+    }
+
+    private fun downloadOnce(url: String, f: File, onProgress: (Int) -> Unit) {
+        var u = url
+        var hops = 0
+        while (true) {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", "LightKeyboard")
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            val code = c.responseCode
+            if (code in 300..399 && hops < 5) {
+                u = c.getHeaderField("Location") ?: throw Exception("redirect without location")
+                c.disconnect(); hops++; continue
+            }
+            if (code != 200) throw Exception("HTTP $code")
+            val total = c.contentLengthLong
+            var done = 0L
+            var last = -1
+            c.inputStream.use { i ->
+                f.outputStream().use { o ->
+                    val buf = ByteArray(32768)
+                    var n = i.read(buf)
+                    while (n > 0) {
+                        o.write(buf, 0, n)
+                        done += n
+                        if (total > 0) {
+                            val pc = (done * 100 / total).toInt()
+                            if (pc != last) { last = pc; onProgress(pc) }
+                        }
+                        n = i.read(buf)
                     }
-                    n = i.read(buf)
                 }
             }
+            if (total > 0 && done != total) throw Exception("incomplete: $done/$total")
+            return
         }
-        return f
     }
 
     fun install(ctx: Context, f: File) {
