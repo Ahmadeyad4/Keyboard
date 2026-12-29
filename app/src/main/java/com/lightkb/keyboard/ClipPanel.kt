@@ -199,9 +199,9 @@ class ClipPanel(
         })
         list.addView(head, LayoutParams(MATCH, WRAP))
         val shown = if (expanded) items else items.take(3)
-        for (chunk in shown.chunked(3)) {
+        for (chunk in shown.withIndex().chunked(3)) {
             val r = LinearLayout(context)
-            for (item in chunk) r.addView(card(item), cell())
+            for ((idx, item) in chunk) r.addView(card(item, idx + 1), cell())
             repeat(3 - chunk.size) { r.addView(View(context), cell()) }
             list.addView(r, LayoutParams(MATCH, WRAP))
         }
@@ -212,7 +212,7 @@ class ClipPanel(
     }
 
     /** بطاقة عنصر بالشبكة: نص أو صورة، شارة دبوس إذا مثبّت. ضغطة = لصق، مطوّلة = خيارات */
-    private fun card(item: ClipItem): View {
+    private fun card(item: ClipItem, number: Int = 0): View {
         val ctx = context
         val radius = ctx.dp(14).toFloat()
         val f = FrameLayout(ctx).apply {
@@ -248,6 +248,14 @@ class ClipPanel(
                 setPadding(ctx.dp(10), ctx.dp(8), ctx.dp(10), ctx.dp(8))
             }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
+        if (number > 0 && Prefs.clipNumbering(ctx)) f.addView(TextView(ctx).apply {
+            text = number.toString(); textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt()); typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(c.accent)
+            }
+        }, FrameLayout.LayoutParams(ctx.dp(20), ctx.dp(20), Gravity.TOP or Gravity.START)
+            .apply { setMargins(ctx.dp(4), ctx.dp(4), 0, 0) })
         if (item.pinned) f.addView(IconView(ctx, "pin", c.accent, filled = true, under = c.key),
             FrameLayout.LayoutParams(ctx.dp(26), ctx.dp(26), Gravity.TOP or Gravity.END).apply { setMargins(ctx.dp(2), ctx.dp(2), ctx.dp(2), 0) })
         return f

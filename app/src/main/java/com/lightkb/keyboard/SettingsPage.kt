@@ -586,6 +586,12 @@ class SettingsPage(
         switchRow(card, "حفظ صور الحافظة", "إذا طفيته ما تنحفظ الصور المنسوخة", Prefs.clipSaveImages(act)) {
             Prefs.setClipSaveImages(act, it)
         }
+        switchRow(card, "ترقيم عناصر الحافظة", "يظهر رقم على كل ملاحظة ومنسوخ بالحافظة حسب ترتيبه", Prefs.clipNumbering(act)) {
+            Prefs.setClipNumbering(act, it)
+        }
+        switchRow(card, "صعود المنسوخ ليفوك", "من تنسخ شي موجود أصلاً بالحافظة، يرجع يصعد لأول المنسوخات. إذا طفيته يبقى بمكانه", Prefs.clipBumpTop(act)) {
+            Prefs.setClipBumpTop(act, it)
+        }
         switchRow(card, "بقاء الحافظة مفتوحة بعد اللصق", "حتى تلصق أكثر من شي بدون ما ترجع تفتحها", Prefs.clipStayOpen(act)) {
             Prefs.setClipStayOpen(act, it)
         }

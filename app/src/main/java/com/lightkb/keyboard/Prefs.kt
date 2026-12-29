@@ -147,6 +147,10 @@ object Prefs {
     fun emojiKey(c: Context) = getB(c, "emoji_key", true)
     fun setEmojiKey(c: Context, v: Boolean) = putB(c, "emoji_key", v)
     /** بقاء لوحة الحافظة مفتوحة بعد اللصق منها (شغّال افتراضياً) */
+    fun clipNumbering(c: Context) = getB(c, "clip_numbering", true)
+    fun setClipNumbering(c: Context, v: Boolean) = putB(c, "clip_numbering", v)
+    fun clipBumpTop(c: Context) = getB(c, "clip_bump_top", true)
+    fun setClipBumpTop(c: Context, v: Boolean) = putB(c, "clip_bump_top", v)
     fun clipStayOpen(c: Context) = getB(c, "clip_stay_open", true)
     fun setClipStayOpen(c: Context, v: Boolean) = putB(c, "clip_stay_open", v)
     /** إعادة فتح الكيبورد على الحافظة إذا التطبيق سكّره بعد الإرسال (شغّال افتراضياً) */

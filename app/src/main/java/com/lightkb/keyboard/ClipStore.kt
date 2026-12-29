@@ -116,6 +116,8 @@ object ClipStore {
         ensure(ctx)
         if (t.length > 100_000) return
         val old = items.firstOrNull { it.group == 0L && it.type == TEXT && it.data == t }
+        // نسخ شي موجود أصلاً: يصعد ليفوك المنسوخات إذا الخيار مفعّل، وإذا مطفي يبقى بمكانه
+        if (old != null && !Prefs.clipBumpTop(ctx)) return
         if (old != null) items.remove(old)
         items.add(0, ClipItem(nextId(), TEXT, t, "text/plain", old?.pinned ?: false))
         trim(ctx); save(ctx)
