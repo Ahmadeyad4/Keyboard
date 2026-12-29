@@ -19,12 +19,15 @@ object Updater {
         val arr = org.json.JSONArray(openUrl(api).bufferedReader().use { it.readText() })
         var j: JSONObject? = null
         var best = -1
+        var bestDate = ""
         for (i in 0 until arr.length()) {
             val r = arr.optJSONObject(i) ?: continue
             if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
             val rc = r.optString("tag_name").filter { it.isDigit() }.toIntOrNull() ?: continue
-            val cc = if (rc in 1..99) rc + 200 else rc
-            if (cc > best) { best = cc; j = r }
+            // الترقيم القديم v82..v105 والجديد v1.. يتداخلون بالأرقام، فالأحدث بتاريخ النشر هو الصح
+            val cc = if (rc in 1..60) rc + 200 else rc
+            val date = r.optString("published_at")
+            if (date > bestDate) { bestDate = date; best = cc; j = r }
         }
         val rel = j ?: return null
         val tag = rel.getString("tag_name")
