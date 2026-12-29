@@ -15,7 +15,7 @@ object Updater {
     /** (يُستدعى بخيط جانبي) يرجع null إذا عندك آخر إصدار */
     fun check(): Info? {
         // ما نعتمد على علامة "latest" عند GitHub (مرات تتأخر)، ناخذ أعلى رقم إصدار من القائمة
-        val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases?per_page=10"
+        val api = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases?per_page=100"
         val arr = org.json.JSONArray(openUrl(api).bufferedReader().use { it.readText() })
         var j: JSONObject? = null
         var best = -1
