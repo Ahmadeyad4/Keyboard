@@ -482,7 +482,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         val tbItems = if (Prefs.toolbarShow(context)) ToolbarItems.visible(context) else emptyList()
         // المنسوخ الجديد ياخذ مكان شريط الأدوات مؤقتاً (✕ يرجّعه)
         val toolbar: Row? =
-            if (suggestion != null) Row(listOf(Key(" ", SUGGEST, 8.6f), Key("✕", SUGCLOSE, 1.4f)), true, 0.75f)
+            if (suggestion != null) Row(listOf(Key(" ", SUGGEST, 8.6f), Key("✕", SUGCLOSE, 1.4f)), true, 0.8f)
             else if (mode == 0 && !forceTools && (words.isNotEmpty() || emojis.isNotEmpty())) sugRow(tbItems.isNotEmpty())
             else if (tbItems.isEmpty()) null
             else Row(tbItems.map { Key(it.label, it.code, 1f, if (it.code == VOICE && listening) "voice_on" else it.id) } +
@@ -490,10 +490,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
             rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.8f)
-            if (searchKind == 1) rows += Row(emptyList(), true, 1.8f)
+            if (searchKind == 1) rows += Row(emptyList(), true, 0.85f)
             if (searchKind == 5) {
                 val name = TR_LANGS.firstOrNull { it.first == targetLang }?.second ?: targetLang
-                rows += Row(listOf(Key("الترجمة إلى: $name ▾", TPICK)), true, 0.75f)
+                rows += Row(listOf(Key("الترجمة إلى: $name ▾", TPICK)), true, 0.85f)
                 if (picking) TR_LANGS.indices.chunked(5).forEach { line ->
                     rows += Row(line.map { Key(TR_LANGS[it].second, TLANG - it) }, true, 0.75f)
                 }
@@ -504,7 +504,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         when (mode) {
             0 -> {
                 if (!searching && toolbar != null) rows += toolbar
-                if (Prefs.numRow(context)) rows += Row(digitKeys(), true, 0.85f)
+                if (Prefs.numRow(context) && searchKind != 1 && searchKind != 5) rows += Row(digitKeys(), true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
                 val extra = max - lang.rows[2].size
@@ -543,7 +543,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
             else -> {
                 try { Emoji.load(context) } catch (e: Exception) { }
                 rows += Row((listOf(Key("🔍", SEARCH, 1.2f)) + Emoji.tabs.mapIndexed { i, t -> Key(t, CAT - i) }).reversed(), true, 0.75f)
-                rows += Row(emptyList(), true, if (tall) 4.05f else 3.2f)   // مكان الشبكة (تُرسم يدوياً)
+                rows += Row(emptyList(), true, (if (tbItems.isEmpty()) 0f else 0.8f) + (if (Prefs.numRow(context)) 0.85f else 0f) + 4f - 1.55f)   // الشبكة تكمل نفس ارتفاع الكتابة
                 rows += Row(
                     listOf(Key("ABC", ABC, 2f), Key(spaceLabel(), SPACE, 5f), Key("⌫", DEL, 2f)),
                     true, 0.8f
@@ -588,10 +588,10 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
     }
 
     private fun layoutKeys(fullW: Float) {
-        val w = if (oneHandOn && !searching) fullW * 0.78f
+        val w = if (oneHandOn) fullW * 0.78f
                 else fullW * Prefs.widthPct(context) / 100f
         contentW = w
-        x0 = if (oneHandOn && !searching) {
+        x0 = if (oneHandOn) {
             if (oneHandSide == 0) fullW - w else 0f
         } else when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
