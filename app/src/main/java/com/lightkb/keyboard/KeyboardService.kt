@@ -855,8 +855,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private fun askText(kind: Int, initial: String, cb: (String) -> Unit) {
         nameCb = cb
-        clip.layoutParams = LinearLayout.LayoutParams(MATCH, dp(170))
-        clip.visibility = View.VISIBLE
+        // لوحة الحافظة فوق الكيبورد تنضغط ويصغر الكيبورد، فتختفي أثناء كتابة الاسم وترجع بعدها
+        clip.visibility = View.GONE
         kv.visibility = View.VISIBLE
         kv.beginSearch(kind, initial)
     }
