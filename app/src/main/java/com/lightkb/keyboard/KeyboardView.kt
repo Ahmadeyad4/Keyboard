@@ -596,7 +596,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         } else when (Prefs.align(context)) { 1 -> 0f; 2 -> fullW - w; else -> (fullW - w) / 2 }
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val scaleF = if (landscape) Prefs.landscapeScale(context) else Prefs.scale(context)
-        val unit = context.dp(46) * scaleF * (if (searching) 0.9f else 1f)
+        val unit = context.dp(46) * scaleF  // نفس الحجم بكل الأوضاع
         val maxCols = lang.rows[0].size.toFloat()
         var y = padTop
         for (row in rows) {
