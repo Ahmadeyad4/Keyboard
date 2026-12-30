@@ -489,7 +489,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
                 Key("⋯", MORE, 1f, "more"), true, 0.8f)
         if (searching) {
             // شريط البحث + ✕، وبعده شبكة النتائج (للإيموجي فقط؛ نتائج الـ GIF تظهر بلوحة الـ GIF فوق)
-            rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.9f)
+            rows += Row(listOf(Key(" ", SBAR, 8f), Key("✕", SCLOSE, 1.4f)), true, 0.8f)
             if (searchKind == 1) rows += Row(emptyList(), true, 1.8f)
             if (searchKind == 5) {
                 val name = TR_LANGS.firstOrNull { it.first == targetLang }?.second ?: targetLang
@@ -504,7 +504,7 @@ class KeyboardView(ctx: Context, private val l: Listener) : View(ctx) {
         when (mode) {
             0 -> {
                 if (!searching && toolbar != null) rows += toolbar
-                if (Prefs.numRow(context) && !searching) rows += Row(digitKeys(), true, 0.85f)
+                if (Prefs.numRow(context)) rows += Row(digitKeys(), true, 0.85f)
                 rows += Row(lang.rows[0].map { Key(it) }, true, 1f)
                 rows += Row(lang.rows[1].map { Key(it) }, false, 1f)
                 val extra = max - lang.rows[2].size

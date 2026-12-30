@@ -883,7 +883,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         currentPanel = p
         if (kv.searching) kv.endSearch()   // أي تبديل لوحة ينهي البحث
         if (p != null && kv.visibility == View.VISIBLE) {
-            val h = maxOf(kv.normalHeight, minH)
+            val h = if (kv.normalHeight > 0) kv.normalHeight else minH  // نفس ارتفاع الكيبورد بالضبط بكل الأوضاع
             p.layoutParams = LinearLayout.LayoutParams(MATCH, h)
         }
         gif.visibility = if (p === gif) View.VISIBLE else View.GONE
